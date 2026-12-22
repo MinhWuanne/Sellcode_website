@@ -399,3 +399,134 @@ adminCatalogRouter.patch("/bundles/:id/status", requireAdminRoles(AccountRole.SU
     response.json({ data: updated });
   } catch (error) { handleWriteError(error, response); }
 });
+
+
+const themeSelect = {
+  id: true, code: true, slug: true, name: true, description: true, version: true,
+  category: true, projectTypes: true, previewImage: true, manifest: true,
+  price: true, currency: true, status: true, sortOrder: true, createdAt: true, updatedAt: true
+} satisfies Prisma.ThemeSelect;
+
+adminCatalogRouter.get("/themes", requireAdminRoles(...allAdminRoles), async (_request, response, next) => {
+  try {
+    const data = await prisma.theme.findMany({
+      select: themeSelect,
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }]
+    });
+    response.json({ data });
+  } catch (error) { next(error); }
+});
+
+adminCatalogRouter.post("/themes", requireAdminRoles(...productManagers), async (request, response) => {
+  const code = text(request.body?.code, 64)?.toUpperCase();
+  const slug = text(request.body?.slug, 96)?.toLowerCase();
+  const name = text(request.body?.name, 120);
+  const description = optionalText(request.body?.description, 2000);
+  const category = text(request.body?.category, 64);
+  const version = request.body?.version === undefined ? "1.0.0" : text(request.body.version, 32);
+  const sortOrder = request.body?.sortOrder === undefined ? 0 : integer(request.body.sortOrder);
+  const projectTypes = request.body?.projectTypes;
+  const previewImage = request.body?.previewImage === undefined ? null : optionalText(request.body.previewImage, 2048);
+  const manifest = request.body?.manifest === undefined ? {} : request.body.manifest;
+  if (!code || !/^[A-Z][A-Z0-9_]*$/.test(code) || !slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
+    || !name || !category || description === null || !version || sortOrder === null
+    || !Array.isArray(projectTypes) || projectTypes.length === 0 || projectTypes.length > 20
+    || projectTypes.some((item) => typeof item !== "string" || !item.trim() || item.trim().length > 64)
+    || new Set(projectTypes.map((item: string) => item.trim())).size !== projectTypes.length
+    || previewImage === undefined || previewImage === null && request.body?.previewImage !== undefined
+    || typeof manifest !== "object" || manifest === null || Array.isArray(manifest)) {
+    invalid(response, "Vui lòng kiểm tra thông tin Theme, loại dự án, ảnh preview và manifest JSON.");
+    return;
+  }
+  if (previewImage && !/^https:\/\//i.test(previewImage)) {
+    invalid(response, "Ảnh preview phải sử dụng HTTPS.");
+    return;
+  }
+  try {
+    const data = await prisma.theme.create({
+      data: {
+        code, slug, name, description: description ?? "", category, version, sortOrder,
+        projectTypes: projectTypes.map((item: string) => item.trim()),
+        previewImage, manifest: manifest as Prisma.InputJsonValue,
+        price: 0, status: CatalogStatus.DRAFT
+      },
+      select: themeSelect
+    });
+    response.status(201).json({ data });
+  } catch (error) { handleWriteError(error, response); }
+});
+
+adminCatalogRouter.patch("/themes/:id", requireAdminRoles(...productManagers), async (request, response) => {
+  const name = optionalText(request.body?.name, 120);
+  const description = optionalText(request.body?.description, 2000);
+  const category = optionalText(request.body?.category, 64);
+  const version = optionalText(request.body?.version, 32);
+  const code = request.body?.code === undefined ? undefined : (text(request.body.code, 64)?.toUpperCase() ?? null);
+  const slug = request.body?.slug === undefined ? undefined : (text(request.body.slug, 96)?.toLowerCase() ?? null);
+  const projectTypes = request.body?.projectTypes;
+  const previewImage = request.body?.previewImage;
+  const manifest = request.body?.manifest;
+  const sortOrder = request.body?.sortOrder === undefined ? undefined : integer(request.body.sortOrder);
+  if (name === null || description === null || category === null || version === null || sortOrder === null
+    || code === null || code !== undefined && !/^[A-Z][A-Z0-9_]*$/.test(code)
+    || slug === null || slug !== undefined && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
+    || projectTypes !== undefined && (!Array.isArray(projectTypes) || projectTypes.length === 0 || projectTypes.length > 20
+      || projectTypes.some((item) => typeof item !== "string" || !item.trim() || item.trim().length > 64)
+      || new Set(projectTypes.map((item: string) => item.trim())).size !== projectTypes.length)
+    || previewImage !== undefined && previewImage !== null && (typeof previewImage !== "string" || previewImage.length > 2048 || !/^https:\/\//i.test(previewImage))
+    || manifest !== undefined && (typeof manifest !== "object" || manifest === null || Array.isArray(manifest))) {
+    invalid(response, "Dữ liệu cập nhật Theme không hợp lệ.");
+    return;
+  }
+  const data: Prisma.ThemeUpdateInput = {};
+  if (name !== undefined) data.name = name;
+  if (description !== undefined) data.description = description;
+  if (category !== undefined) data.category = category;
+  if (version !== undefined) data.version = version;
+  if (sortOrder !== undefined) data.sortOrder = sortOrder;
+  if (code !== undefined) data.code = code;
+  if (slug !== undefined) data.slug = slug;
+  if (projectTypes !== undefined) data.projectTypes = projectTypes.map((item: string) => item.trim());
+  if (previewImage !== undefined) data.previewImage = previewImage;
+  if (manifest !== undefined) data.manifest = manifest as Prisma.InputJsonValue;
+  if (!Object.keys(data).length) { invalid(response, "Không có trường nào được cập nhật."); return; }
+  try {
+    const updated = await prisma.theme.update({ where: { id: request.params.id }, data, select: themeSelect });
+    response.json({ data: updated });
+  } catch (error) { handleWriteError(error, response); }
+});
+
+adminCatalogRouter.patch("/themes/:id/price", requireAdminRoles(...pricingManagers), async (request, response) => {
+  const price = integer(request.body?.price);
+  if (price === null) { invalid(response, "Giá Theme phải là số nguyên không âm."); return; }
+  try {
+    const updated = await prisma.theme.update({
+      where: { id: request.params.id }, data: { price },
+      select: { id: true, code: true, name: true, price: true, currency: true, updatedAt: true }
+    });
+    response.json({ data: updated });
+  } catch (error) { handleWriteError(error, response); }
+});
+
+adminCatalogRouter.patch("/themes/:id/status", requireAdminRoles(AccountRole.SUPER_ADMIN), async (request, response) => {
+  const status = request.body?.status;
+  if (!Object.values(CatalogStatus).includes(status)) {
+    invalid(response, "Trạng thái phải là DRAFT, PUBLISHED hoặc ARCHIVED.");
+    return;
+  }
+  try {
+    if (status === CatalogStatus.PUBLISHED) {
+      const theme = await prisma.theme.findUnique({ where: { id: request.params.id }, select: { projectTypes: true, manifest: true } });
+      if (!theme) { response.status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy Theme." } }); return; }
+      if (!theme.projectTypes.length || typeof theme.manifest !== "object" || theme.manifest === null || Array.isArray(theme.manifest)) {
+        response.status(409).json({ error: { code: "THEME_NOT_READY", message: "Theme phải có loại dự án và manifest JSON hợp lệ trước khi công bố." } });
+        return;
+      }
+    }
+    const updated = await prisma.theme.update({
+      where: { id: request.params.id }, data: { status },
+      select: { id: true, code: true, name: true, status: true, updatedAt: true }
+    });
+    response.json({ data: updated });
+  } catch (error) { handleWriteError(error, response); }
+});
