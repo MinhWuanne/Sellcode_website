@@ -1,4 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import ThemeStudio from "./ThemeStudio";
+import { createDefaultThemeManifest } from "../../../packages/theme-system/src/index";
 
 type AdminUser = { id: string; email: string; role: string };
 type Feature = { id: string; code: string; name: string; description: string; category: string; price: number; version: string; status: "DRAFT" | "PUBLISHED" | "ARCHIVED"; dependencies: { id: string; dependencyId: string; code: string; name: string }[] };
@@ -39,6 +41,7 @@ export default function App() {
   const [themeForm, setThemeForm] = useState({ code: "", slug: "", name: "", category: "", projectTypes: "ecommerce", description: "", previewImage: "" });
   const [themeSaving, setThemeSaving] = useState(false);
   const [themeMessage, setThemeMessage] = useState("");
+  const [selectedThemeId, setSelectedThemeId] = useState<string | null>(null);
 
   async function loadMe() {
     setAuthLoading(true);
@@ -273,7 +276,7 @@ export default function App() {
           ...themeForm,
           projectTypes: themeForm.projectTypes.split(",").map((item) => item.trim()).filter(Boolean),
           previewImage: themeForm.previewImage.trim() || null,
-          manifest: {}
+          manifest: createDefaultThemeManifest(themeForm.projectTypes.split(",").map((item) => item.trim()).filter(Boolean))
         })
       });
       const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
@@ -421,7 +424,8 @@ export default function App() {
               <button className="auth-submit" type="submit" disabled={themeSaving}>{themeSaving ? "Đang lưu..." : "Tạo Theme (DRAFT)"}</button>
             </form>}
             {themeMessage && <p className="auth-description" role="status">{themeMessage}</p>}
-            <div className="table-wrap"><table><thead><tr><th>Theme</th><th>Danh mục</th><th>Loại dự án</th><th>Giá</th><th>Phiên bản</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{filteredThemes.map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.code}</small><small>{item.slug}</small></td><td>{item.category}</td><td>{item.projectTypes.join(", ")}</td><td>{money(item.price)}{(user.role === "SUPER_ADMIN" || user.role === "PRICING_MANAGER") && <button className="text-button" onClick={() => void changeThemePrice(item.id, item.price)}>Sửa giá</button>}</td><td>{item.version}</td><td>{item.status}</td><td>{user.role === "SUPER_ADMIN" && item.status !== "PUBLISHED" && <button className="text-button" onClick={() => void changeThemeStatus(item.id, "PUBLISHED")}>Công bố</button>}{user.role === "SUPER_ADMIN" && item.status !== "ARCHIVED" && <button className="text-button" onClick={() => void changeThemeStatus(item.id, "ARCHIVED")}>Lưu trữ</button>}</td></tr>)}</tbody></table>{filteredThemes.length === 0 && <p className="empty">Không tìm thấy Theme phù hợp.</p>}</div>
+            <div className="table-wrap"><table><thead><tr><th>Theme</th><th>Danh mục</th><th>Loại dự án</th><th>Giá</th><th>Phiên bản</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{filteredThemes.map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.code}</small><small>{item.slug}</small></td><td>{item.category}</td><td>{item.projectTypes.join(", ")}</td><td>{money(item.price)}{(user.role === "SUPER_ADMIN" || user.role === "PRICING_MANAGER") && <button className="text-button" onClick={() => void changeThemePrice(item.id, item.price)}>Sửa giá</button>}</td><td>{item.version}</td><td>{item.status}</td><td>{user.role === "SUPER_ADMIN" && item.status !== "PUBLISHED" && <button className="text-button" onClick={() => void changeThemeStatus(item.id, "PUBLISHED")}>Công bố</button>}{(user.role === "SUPER_ADMIN" || user.role === "PRODUCT_MANAGER") && <button className="text-button" onClick={() => setSelectedThemeId(item.id)}>Mở Studio</button>}{user.role === "SUPER_ADMIN" && item.status !== "ARCHIVED" && <button className="text-button" onClick={() => void changeThemeStatus(item.id, "ARCHIVED")}>Lưu trữ</button>}</td></tr>)}</tbody></table>{filteredThemes.length === 0 && <p className="empty">Không tìm thấy Theme phù hợp.</p>}</div>
+            {selectedThemeId && catalog.themes.find((item) => item.id === selectedThemeId) && <ThemeStudio theme={catalog.themes.find((item) => item.id === selectedThemeId)!} onClose={() => setSelectedThemeId(null)} onSaved={loadCatalog} />}
           </>}
         </>}
       </div>
