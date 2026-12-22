@@ -16,7 +16,7 @@
     "dev:api": "npm --workspace @sellcode/api run dev",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "tsx --test packages/dependency-engine/test/dependency-engine.test.ts packages/pricing-engine/test/pricing-engine.test.ts",
+    "test": "tsx --test packages/dependency-engine/test/dependency-engine.test.ts packages/pricing-engine/test/pricing-engine.test.ts packages/theme-system/test/theme-system.test.ts",
     "db:generate": "npm --workspace @sellcode/api run db:generate",
     "db:migrate": "npm --workspace @sellcode/api run db:migrate",
     "db:seed": "npm --workspace @sellcode/api run db:seed",
