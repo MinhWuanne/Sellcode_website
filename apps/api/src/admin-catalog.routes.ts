@@ -207,3 +207,152 @@ adminCatalogRouter.delete("/features/:id/dependencies/:dependencyId", requireAdm
     response.status(204).end();
   } catch (error) { handleWriteError(error, response); }
 });
+
+
+const bundleSelect = {
+  id: true, code: true, slug: true, name: true, description: true, price: true,
+  currency: true, status: true, sortOrder: true, createdAt: true, updatedAt: true,
+  items: { select: { id: true, feature: { select: { id: true, code: true, name: true, price: true, status: true } } } }
+} satisfies Prisma.BundleSelect;
+
+adminCatalogRouter.get("/bundles", requireAdminRoles(...allAdminRoles), async (_request, response, next) => {
+  try {
+    const bundles = await prisma.bundle.findMany({
+      select: bundleSelect,
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }]
+    });
+    response.json({ data: bundles.map(({ items, ...bundle }) => ({
+      ...bundle, features: items.map((entry) => ({ ...entry.feature, bundleItemId: entry.id }))
+    })) });
+  } catch (error) { next(error); }
+});
+
+adminCatalogRouter.post("/bundles", requireAdminRoles(...productManagers), async (request, response) => {
+  const code = text(request.body?.code, 64)?.toUpperCase();
+  const slug = text(request.body?.slug, 96)?.toLowerCase();
+  const name = text(request.body?.name, 120);
+  const description = optionalText(request.body?.description, 2000);
+  const sortOrder = request.body?.sortOrder === undefined ? 0 : integer(request.body.sortOrder);
+  const featureIds = request.body?.featureIds === undefined ? [] : request.body.featureIds;
+  if (!code || !/^[A-Z][A-Z0-9_]*$/.test(code) || !slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
+    || !name || description === null || sortOrder === null || !Array.isArray(featureIds)
+    || featureIds.length > 50 || featureIds.some((id) => typeof id !== "string" || !id.trim())
+    || new Set(featureIds).size !== featureIds.length) {
+    invalid(response, "Vui lòng kiểm tra mã, slug, tên, mô tả, thứ tự và danh sách Feature.");
+    return;
+  }
+  try {
+    const data = await prisma.$transaction(async (tx) => {
+      if (featureIds.length) {
+        const count = await tx.feature.count({ where: { id: { in: featureIds } } });
+        if (count !== featureIds.length) throw new Error("BUNDLE_FEATURE_NOT_FOUND");
+      }
+      return tx.bundle.create({
+        data: {
+          code, slug, name, description: description ?? "", sortOrder, price: 0,
+          status: CatalogStatus.DRAFT,
+          items: { create: featureIds.map((featureId: string) => ({ featureId })) }
+        },
+        select: bundleSelect
+      });
+    });
+    const { items, ...bundle } = data;
+    response.status(201).json({ data: { ...bundle, features: items.map((entry) => ({ ...entry.feature, bundleItemId: entry.id })) } });
+  } catch (error) {
+    if (error instanceof Error && error.message === "BUNDLE_FEATURE_NOT_FOUND") {
+      response.status(400).json({ error: { code: "UNKNOWN_FEATURE", message: "Danh sách có Feature không tồn tại." } });
+      return;
+    }
+    handleWriteError(error, response);
+  }
+});
+
+adminCatalogRouter.patch("/bundles/:id", requireAdminRoles(...productManagers), async (request, response) => {
+  const name = optionalText(request.body?.name, 120);
+  const description = optionalText(request.body?.description, 2000);
+  const sortOrder = request.body?.sortOrder === undefined ? undefined : integer(request.body.sortOrder);
+  const code = request.body?.code === undefined ? undefined : (text(request.body.code, 64)?.toUpperCase() ?? null);
+  const slug = request.body?.slug === undefined ? undefined : (text(request.body.slug, 96)?.toLowerCase() ?? null);
+  if (name === null || description === null || sortOrder === null || code === null
+    || (code !== undefined && !/^[A-Z][A-Z0-9_]*$/.test(code)) || slug === null
+    || (slug !== undefined && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))) {
+    invalid(response, "Dữ liệu cập nhật Bundle không hợp lệ.");
+    return;
+  }
+  const data: Prisma.BundleUpdateInput = {};
+  if (name !== undefined) data.name = name;
+  if (description !== undefined) data.description = description;
+  if (sortOrder !== undefined) data.sortOrder = sortOrder;
+  if (code !== undefined) data.code = code;
+  if (slug !== undefined) data.slug = slug;
+  if (!Object.keys(data).length) { invalid(response, "Không có trường nào được cập nhật."); return; }
+  try {
+    const updated = await prisma.bundle.update({ where: { id: request.params.id }, data, select: bundleSelect });
+    const { items, ...bundle } = updated;
+    response.json({ data: { ...bundle, features: items.map((entry) => ({ ...entry.feature, bundleItemId: entry.id })) } });
+  } catch (error) { handleWriteError(error, response); }
+});
+
+adminCatalogRouter.put("/bundles/:id/items", requireAdminRoles(...productManagers), async (request, response) => {
+  const featureIds = request.body?.featureIds;
+  if (!Array.isArray(featureIds) || featureIds.length > 50
+    || featureIds.some((id) => typeof id !== "string" || !id.trim())
+    || new Set(featureIds).size !== featureIds.length) {
+    invalid(response, "Danh sách Feature không hợp lệ (tối đa 50 Feature, không trùng).");
+    return;
+  }
+  try {
+    const updated = await prisma.$transaction(async (tx) => {
+      const [bundle, count] = await Promise.all([
+        tx.bundle.findUnique({ where: { id: request.params.id }, select: { id: true } }),
+        tx.feature.count({ where: { id: { in: featureIds } } })
+      ]);
+      if (!bundle) throw new Error("BUNDLE_NOT_FOUND");
+      if (count !== featureIds.length) throw new Error("BUNDLE_FEATURE_NOT_FOUND");
+      await tx.bundleItem.deleteMany({ where: { bundleId: bundle.id } });
+      if (featureIds.length) await tx.bundleItem.createMany({
+        data: featureIds.map((featureId: string) => ({ bundleId: bundle.id, featureId }))
+      });
+      return tx.bundle.findUniqueOrThrow({ where: { id: bundle.id }, select: bundleSelect });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    const { items, ...bundle } = updated;
+    response.json({ data: { ...bundle, features: items.map((entry) => ({ ...entry.feature, bundleItemId: entry.id })) } });
+  } catch (error) {
+    if (error instanceof Error && error.message === "BUNDLE_NOT_FOUND") {
+      response.status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy Bundle." } });
+      return;
+    }
+    if (error instanceof Error && error.message === "BUNDLE_FEATURE_NOT_FOUND") {
+      response.status(400).json({ error: { code: "UNKNOWN_FEATURE", message: "Danh sách có Feature không tồn tại." } });
+      return;
+    }
+    handleWriteError(error, response);
+  }
+});
+
+adminCatalogRouter.patch("/bundles/:id/price", requireAdminRoles(...pricingManagers), async (request, response) => {
+  const price = integer(request.body?.price);
+  if (price === null) { invalid(response, "Giá Bundle phải là số nguyên không âm."); return; }
+  try {
+    const updated = await prisma.bundle.update({
+      where: { id: request.params.id }, data: { price },
+      select: { id: true, code: true, name: true, price: true, currency: true, updatedAt: true }
+    });
+    response.json({ data: updated });
+  } catch (error) { handleWriteError(error, response); }
+});
+
+adminCatalogRouter.patch("/bundles/:id/status", requireAdminRoles(AccountRole.SUPER_ADMIN), async (request, response) => {
+  const status = request.body?.status;
+  if (!Object.values(CatalogStatus).includes(status)) {
+    invalid(response, "Trạng thái phải là DRAFT, PUBLISHED hoặc ARCHIVED.");
+    return;
+  }
+  try {
+    const updated = await prisma.bundle.update({
+      where: { id: request.params.id }, data: { status },
+      select: { id: true, code: true, name: true, status: true, updatedAt: true }
+    });
+    response.json({ data: updated });
+  } catch (error) { handleWriteError(error, response); }
+});
