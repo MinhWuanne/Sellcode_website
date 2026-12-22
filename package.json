@@ -10,7 +10,8 @@
     "dev:admin": "npm --workspace @sellcode/admin run dev",
     "dev:api": "npm --workspace @sellcode/api run dev",
     "build": "npm run build --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "tsx --test packages/dependency-engine/test/*.test.ts packages/pricing-engine/test/*.test.ts"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",
