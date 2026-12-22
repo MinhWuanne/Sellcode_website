@@ -61,3 +61,19 @@ Dependency Manager supports adding and removing mandatory dependency edges from 
 - Add explicit permission policies to each write route and audit sensitive mutations.
 - Set production `CORS_ORIGINS` to the exact Admin and Marketplace origins. Use HTTPS so the Secure cookie is active.
 - Add periodic cleanup for expired sessions and monitoring for repeated login failures.
+
+
+## Bundle Manager API
+
+All endpoints are mounted under `/api/admin/catalog/bundles` and require an Admin session.
+
+| Endpoint | Permission | Purpose |
+| --- | --- | --- |
+| GET `/bundles` | Any Admin role | Read all Bundles, including drafts and archived records |
+| POST `/bundles` | SUPER_ADMIN, PRODUCT_MANAGER | Create a DRAFT Bundle |
+| PATCH `/bundles/:id` | SUPER_ADMIN, PRODUCT_MANAGER | Edit Bundle metadata |
+| PUT `/bundles/:id/items` | SUPER_ADMIN, PRODUCT_MANAGER | Replace the Bundle's Feature composition atomically |
+| PATCH `/bundles/:id/price` | SUPER_ADMIN, PRICING_MANAGER | Set the Bundle price |
+| PATCH `/bundles/:id/status` | SUPER_ADMIN | Publish or archive a Bundle |
+
+Bundle composition updates validate every Feature ID and reject duplicates. The replacement is transactional, so a failed update does not leave a partially modified Bundle. Archived Features are not offered in the Admin composition selector. Bundle pricing remains independent of retail Feature prices; the pricing optimizer calculates the best purchasable mix at checkout time.
