@@ -112,7 +112,7 @@ export default function App() {
     try {
       const response = await fetch("/api/admin/catalog/features", {
         method: "POST", credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-CSRF-Protection": "1" },
         body: JSON.stringify(featureForm)
       });
       const result = await response.json() as { error?: { message?: string } };
@@ -128,7 +128,7 @@ export default function App() {
   async function changeFeatureStatus(id: string, status: "PUBLISHED" | "ARCHIVED" | "DRAFT") {
     const response = await fetch(`/api/admin/catalog/features/${id}/status`, {
       method: "PATCH", credentials: "same-origin",
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status })
+      headers: { "Content-Type": "application/json", "X-CSRF-Protection": "1" }, body: JSON.stringify({ status })
     });
     if (!response.ok) {
       const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
@@ -145,7 +145,7 @@ export default function App() {
     if (!Number.isSafeInteger(price) || price < 0) { setFeatureMessage("Giá phải là số nguyên không âm."); return; }
     const response = await fetch(`/api/admin/catalog/features/${id}/price`, {
       method: "PATCH", credentials: "same-origin",
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ price })
+      headers: { "Content-Type": "application/json", "X-CSRF-Protection": "1" }, body: JSON.stringify({ price })
     });
     if (!response.ok) {
       const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
@@ -163,7 +163,7 @@ export default function App() {
     try {
       const response = await fetch(`/api/admin/catalog/features/${featureId}/dependencies`, {
         method: "POST", credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-CSRF-Protection": "1" },
         body: JSON.stringify({ requiredFeatureId })
       });
       const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
@@ -200,7 +200,7 @@ export default function App() {
     try {
       const response = await fetch("/api/admin/catalog/bundles", {
         method: "POST", credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-CSRF-Protection": "1" },
         body: JSON.stringify({ ...bundleForm, featureIds: [] })
       });
       const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
@@ -219,7 +219,7 @@ export default function App() {
     try {
       const response = await fetch(`/api/admin/catalog/bundles/${bundleId}/items`, {
         method: "PUT", credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-CSRF-Protection": "1" },
         body: JSON.stringify({ featureIds: bundleFeatureSelections[bundleId] ?? [] })
       });
       const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
@@ -238,7 +238,7 @@ export default function App() {
     if (!Number.isSafeInteger(price) || price < 0) { setBundleMessage("Giá phải là số nguyên không âm."); return; }
     const response = await fetch(`/api/admin/catalog/bundles/${id}/price`, {
       method: "PATCH", credentials: "same-origin",
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ price })
+      headers: { "Content-Type": "application/json", "X-CSRF-Protection": "1" }, body: JSON.stringify({ price })
     });
     if (!response.ok) {
       const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
@@ -251,7 +251,7 @@ export default function App() {
   async function changeBundleStatus(id: string, status: "PUBLISHED" | "ARCHIVED" | "DRAFT") {
     const response = await fetch(`/api/admin/catalog/bundles/${id}/status`, {
       method: "PATCH", credentials: "same-origin",
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status })
+      headers: { "Content-Type": "application/json", "X-CSRF-Protection": "1" }, body: JSON.stringify({ status })
     });
     if (!response.ok) {
       const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
@@ -268,7 +268,7 @@ export default function App() {
     try {
       const response = await fetch("/api/admin/catalog/themes", {
         method: "POST", credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-CSRF-Protection": "1" },
         body: JSON.stringify({
           ...themeForm,
           projectTypes: themeForm.projectTypes.split(",").map((item) => item.trim()).filter(Boolean),
@@ -293,7 +293,7 @@ export default function App() {
     if (!Number.isSafeInteger(price) || price < 0) { setThemeMessage("Giá phải là số nguyên không âm."); return; }
     const response = await fetch(`/api/admin/catalog/themes/${id}/price`, {
       method: "PATCH", credentials: "same-origin",
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ price })
+      headers: { "Content-Type": "application/json", "X-CSRF-Protection": "1" }, body: JSON.stringify({ price })
     });
     if (!response.ok) {
       const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
@@ -306,7 +306,7 @@ export default function App() {
   async function changeThemeStatus(id: string, status: "PUBLISHED" | "ARCHIVED" | "DRAFT") {
     const response = await fetch(`/api/admin/catalog/themes/${id}/status`, {
       method: "PATCH", credentials: "same-origin",
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status })
+      headers: { "Content-Type": "application/json", "X-CSRF-Protection": "1" }, body: JSON.stringify({ status })
     });
     if (!response.ok) {
       const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
