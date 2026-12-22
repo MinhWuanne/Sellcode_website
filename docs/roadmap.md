@@ -14,7 +14,9 @@
 - [x] Add regression tests for dependency chains, shared requirements, cycles, ownership and bundle savings
 - [ ] Extend dependency rules with OR groups, conflicts and version constraints
 - [ ] Finalize entitlement rules and persistent ownership records
-- [ ] Complete Prisma schema and migrations
+- [x] Complete initial Prisma catalog schema and migration
+- [x] Connect Neon PostgreSQL and verify migration status
+- [ ] Seed initial catalog data and connect Marketplace API
 
 ## Phase 2 — Customer experience
 - [ ] Project type selection
