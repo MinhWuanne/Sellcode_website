@@ -12,6 +12,12 @@ enum AccountRole {
   ADMIN
 }
 
+enum CatalogStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
 model Account {
   id           String      @id @default(cuid())
   email        String      @unique
@@ -19,4 +25,86 @@ model Account {
   role         AccountRole @default(CUSTOMER)
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
+}
+
+model Feature {
+  id           String              @id @default(cuid())
+  code         String              @unique
+  slug         String              @unique
+  name         String
+  description  String              @default("")
+  category     String
+  price        Int
+  currency     String              @default("VND")
+  status       CatalogStatus       @default(DRAFT)
+  version      String              @default("1.0.0")
+  sortOrder    Int                 @default(0)
+  dependencies FeatureDependency[] @relation("FeatureDependents")
+  requiredBy   FeatureDependency[] @relation("RequiredFeature")
+  bundleItems  BundleItem[]
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  @@index([status, category, sortOrder])
+}
+
+model FeatureDependency {
+  id                String   @id @default(cuid())
+  featureId         String
+  requiredFeatureId String
+  feature           Feature  @relation("FeatureDependents", fields: [featureId], references: [id], onDelete: Cascade)
+  requiredFeature   Feature  @relation("RequiredFeature", fields: [requiredFeatureId], references: [id], onDelete: Restrict)
+  createdAt         DateTime @default(now())
+
+  @@unique([featureId, requiredFeatureId])
+  @@index([requiredFeatureId])
+}
+
+model Bundle {
+  id          String        @id @default(cuid())
+  code        String        @unique
+  slug        String        @unique
+  name        String
+  description String        @default("")
+  price       Int
+  currency    String        @default("VND")
+  status      CatalogStatus @default(DRAFT)
+  sortOrder   Int           @default(0)
+  items       BundleItem[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([status, sortOrder])
+}
+
+model BundleItem {
+  id        String  @id @default(cuid())
+  bundleId  String
+  featureId String
+  bundle    Bundle  @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  feature   Feature @relation(fields: [featureId], references: [id], onDelete: Restrict)
+
+  @@unique([bundleId, featureId])
+  @@index([featureId])
+}
+
+model Theme {
+  id           String        @id @default(cuid())
+  code         String        @unique
+  slug         String        @unique
+  name         String
+  description  String        @default("")
+  version      String        @default("1.0.0")
+  category     String
+  projectTypes String[]
+  previewImage String?
+  manifest     Json
+  price        Int           @default(0)
+  currency     String        @default("VND")
+  status       CatalogStatus @default(DRAFT)
+  sortOrder    Int           @default(0)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([status, category, sortOrder])
 }
