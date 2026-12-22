@@ -5,6 +5,7 @@ import { AccountRole, PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 const router = Router();
+router.use((_request, response, next) => { response.setHeader("Cache-Control", "no-store"); next(); });
 const COOKIE_NAME = "sellcode_admin_session";
 const SESSION_HOURS = 8;
 const allowedOrigins = (process.env.CORS_ORIGINS ?? "http://localhost:5173,http://localhost:5174")
@@ -146,7 +147,8 @@ router.post("/logout", requireSameOrigin, async (request, response, next) => {
   try {
     const token = readCookie(request, COOKIE_NAME);
     if (token) await prisma.adminSession.deleteMany({ where: { tokenHash: digest(token) } });
-    response.clearCookie(COOKIE_NAME, { ...cookieOptions(), maxAge: undefined });
+    const { maxAge: _maxAge, ...clearOptions } = cookieOptions();
+    response.clearCookie(COOKIE_NAME, clearOptions);
     response.status(204).end();
   } catch (error) { next(error); }
 });
