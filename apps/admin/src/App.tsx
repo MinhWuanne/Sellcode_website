@@ -1,33 +1,95 @@
-const areas = [
-  ["01", "Feature Manager", "Quản lý module và phiên bản"],
-  ["02", "Dependency Manager", "Quan hệ phụ thuộc và tương thích"],
-  ["03", "Pricing & Bundles", "Giá bán, combo và chính sách"],
-  ["04", "Theme Manager", "Theme, template và tài nguyên"],
-  ["05", "Orders & Licenses", "Đơn hàng và quyền sở hữu"],
-  ["06", "Users & Projects", "Khách hàng và dự án"],
-  ["07", "Customization", "Yêu cầu thiết kế riêng"],
-  ["08", "Audit & Security", "Nhật ký và phân quyền"]
+import { useEffect, useMemo, useState } from "react";
+
+type Feature = { id: string; code: string; name: string; description: string; category: string; price: number; version: string; dependencies: { id: string; code: string; name: string }[] };
+type Bundle = { id: string; code: string; name: string; description: string; price: number; features: { id: string; code: string; name: string }[] };
+type Theme = { id: string; code: string; name: string; description: string; category: string; projectTypes: string[]; price: number; version: string };
+type Catalog = { features: Feature[]; bundles: Bundle[]; themes: Theme[] };
+type Section = "overview" | "features" | "bundles" | "themes";
+const money = (value: number) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(value);
+const nav: { id: Section; label: string; hint: string }[] = [
+  { id: "overview", label: "Tổng quan", hint: "Tình hình catalog" },
+  { id: "features", label: "Feature Manager", hint: "Kho chức năng" },
+  { id: "bundles", label: "Bundle Manager", hint: "Các gói tính năng" },
+  { id: "themes", label: "Theme Manager", hint: "Kho giao diện" }
 ];
 
 export default function App() {
+  const [catalog, setCatalog] = useState<Catalog>({ features: [], bundles: [], themes: [] });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [section, setSection] = useState<Section>("overview");
+  const [query, setQuery] = useState("");
+
+  async function loadCatalog(signal?: AbortSignal) {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch("/api/catalog", { signal });
+      if (!response.ok) throw new Error(`Catalog API trả về HTTP ${response.status}`);
+      const result = await response.json() as { data: Catalog };
+      setCatalog(result.data);
+    } catch (reason) {
+      if (reason instanceof Error && reason.name === "AbortError") return;
+      setError(reason instanceof Error ? reason.message : "Không thể tải dữ liệu catalog.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadCatalog(controller.signal);
+    return () => controller.abort();
+  }, []);
+
+  const filteredFeatures = useMemo(() => catalog.features.filter((item) =>
+    [item.name, item.code, item.category].join(" ").toLowerCase().includes(query.toLowerCase())
+  ), [catalog.features, query]);
+  const filteredBundles = useMemo(() => catalog.bundles.filter((item) =>
+    [item.name, item.code].join(" ").toLowerCase().includes(query.toLowerCase())
+  ), [catalog.bundles, query]);
+  const filteredThemes = useMemo(() => catalog.themes.filter((item) =>
+    [item.name, item.code, item.category, ...item.projectTypes].join(" ").toLowerCase().includes(query.toLowerCase())
+  ), [catalog.themes, query]);
+
   return <main className="admin-shell">
     <aside className="sidebar">
       <a className="admin-brand" href="/">sellcode<span>.</span><small>CONTROL CENTER</small></a>
       <p className="nav-label">WORKSPACE</p>
-      <a className="nav-active" href="#overview">Tổng quan</a>
-      <p className="nav-label">MANAGEMENT</p>
-      {areas.map(([id, name]) => <a className="nav-item" href={"#" + id} key={id}>{name}</a>)}
-      <div className="sidebar-foot">Internal console<br /><span>Access control required</span></div>
+      {nav.map((item) => <button key={item.id} className={section === item.id ? "nav-active" : "nav-item"} onClick={() => { setSection(item.id); setQuery(""); }}>{item.label}</button>)}
+      <p className="nav-label">PLATFORM</p>
+      <div className="nav-disabled">Orders & Licenses <small>Chưa triển khai</small></div>
+      <div className="nav-disabled">Users & Projects <small>Chưa triển khai</small></div>
+      <div className="sidebar-foot">Internal console<br /><span>Development · Read-only catalog</span></div>
     </aside>
     <section className="admin-main">
-      <header className="admin-top"><div><span className="crumb">SELLCODE STUDIO /</span> OVERVIEW</div><span className="env">DEVELOPMENT</span></header>
-      <div className="admin-content" id="overview">
-        <p className="eyebrow">CONTROL CENTER</p>
-        <h1>Quản trị nền tảng</h1>
-        <p className="sub">Quản lý sản phẩm, cấu hình, giao dịch và vận hành Sellcode Studio.</p>
-        <div className="notice"><strong>Admin scaffold</strong><span>Giao diện khởi tạo chưa kết nối dữ liệu thật. Xác thực, RBAC và kiểm tra quyền ở API phải hoàn thiện trước khi triển khai production.</span></div>
-        <h2>Phân hệ quản lý</h2>
-        <div className="module-grid">{areas.map(([id, name, detail]) => <article className="module" id={id} key={id}><span>{id}</span><h3>{name}</h3><p>{detail}</p><small>COMING IN ROADMAP →</small></article>)}</div>
+      <header className="admin-top"><div><span className="crumb">SELLCODE STUDIO /</span> {section.toUpperCase()}</div><div className="top-actions"><span className="env">DEVELOPMENT</span><button className="refresh" onClick={() => void loadCatalog()}>↻ Làm mới</button></div></header>
+      <div className="admin-content">
+        <p className="eyebrow">CONTROL CENTER / CATALOG</p>
+        <h1>{section === "overview" ? "Quản trị nền tảng" : nav.find((item) => item.id === section)?.label}</h1>
+        <p className="sub">{section === "overview" ? "Theo dõi dữ liệu catalog đang được Marketplace sử dụng." : nav.find((item) => item.id === section)?.hint}</p>
+        <div className="notice"><strong>Chế độ quản trị chỉ đọc</strong><span>Admin hiện kết nối dữ liệu thật từ Neon. Các thao tác tạo/sửa/xóa sẽ chỉ được mở sau khi hoàn thiện đăng nhập Admin, RBAC và kiểm tra quyền ở API.</span></div>
+        {error && <div className="error-panel"><strong>Không thể tải catalog</strong><p>{error}</p><button onClick={() => void loadCatalog()}>Thử lại</button></div>}
+        {loading && <p className="loading-line">Đang đồng bộ dữ liệu từ Catalog API...</p>}
+        {!loading && !error && section === "overview" && <>
+          <div className="stat-grid">
+            <article className="stat-card"><span>FEATURES</span><strong>{catalog.features.length}</strong><small>Chức năng đã công bố</small></article>
+            <article className="stat-card"><span>BUNDLES</span><strong>{catalog.bundles.length}</strong><small>Gói tính năng</small></article>
+            <article className="stat-card"><span>THEMES</span><strong>{catalog.themes.length}</strong><small>Giao diện đã công bố</small></article>
+            <article className="stat-card"><span>FEATURE VALUE</span><strong>{money(catalog.features.reduce((sum, item) => sum + item.price, 0))}</strong><small>Tổng giá mua lẻ các Feature</small></article>
+          </div>
+          <div className="content-heading"><div><h2>Catalog mới nhất</h2><p>Dữ liệu được đọc trực tiếp từ API.</p></div><button className="text-button" onClick={() => setSection("features")}>Quản lý Features →</button></div>
+          <div className="overview-columns">
+            <section className="data-panel"><h3>Chức năng</h3>{catalog.features.slice(0, 5).map((item) => <div className="mini-row" key={item.id}><span>{item.name}<small>{item.code}</small></span><strong>{money(item.price)}</strong></div>)}</section>
+            <section className="data-panel"><h3>Gói tính năng</h3>{catalog.bundles.map((item) => <div className="mini-row" key={item.id}><span>{item.name}<small>{item.features.length} chức năng</small></span><strong>{money(item.price)}</strong></div>)}</section>
+          </div>
+        </>}
+        {!loading && !error && section !== "overview" && <>
+          <div className="table-toolbar"><div><strong>{section === "features" ? filteredFeatures.length : section === "bundles" ? filteredBundles.length : filteredThemes.length}</strong><span> bản ghi</span></div><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm theo tên, mã hoặc danh mục..." /></div>
+          {section === "features" && <div className="table-wrap"><table><thead><tr><th>Chức năng</th><th>Danh mục</th><th>Giá</th><th>Phụ thuộc</th><th>Phiên bản</th></tr></thead><tbody>{filteredFeatures.map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.code}</small></td><td>{item.category}</td><td>{money(item.price)}</td><td>{item.dependencies.length ? item.dependencies.map((dependency) => dependency.name).join(", ") : "—"}</td><td>{item.version}</td></tr>)}</tbody></table>{filteredFeatures.length === 0 && <p className="empty">Không tìm thấy chức năng phù hợp.</p>}</div>}
+          {section === "bundles" && <div className="table-wrap"><table><thead><tr><th>Bundle</th><th>Giá</th><th>Chức năng bao gồm</th></tr></thead><tbody>{filteredBundles.map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.code}</small></td><td>{money(item.price)}</td><td>{item.features.map((feature) => feature.name).join(", ")}</td></tr>)}</tbody></table>{filteredBundles.length === 0 && <p className="empty">Không tìm thấy Bundle phù hợp.</p>}</div>}
+          {section === "themes" && <div className="table-wrap"><table><thead><tr><th>Theme</th><th>Danh mục</th><th>Loại dự án</th><th>Giá</th><th>Phiên bản</th></tr></thead><tbody>{filteredThemes.map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.code}</small></td><td>{item.category}</td><td>{item.projectTypes.join(", ")}</td><td>{money(item.price)}</td><td>{item.version}</td></tr>)}</tbody></table>{filteredThemes.length === 0 && <p className="empty">Không tìm thấy Theme phù hợp.</p>}</div>}
+        </>}
       </div>
     </section>
   </main>;
