@@ -30,6 +30,8 @@ export default function App() {
   const [featureForm, setFeatureForm] = useState({ code: "", slug: "", name: "", category: "", description: "", version: "1.0.0" });
   const [featureSaving, setFeatureSaving] = useState(false);
   const [featureMessage, setFeatureMessage] = useState("");
+  const [dependencyTargets, setDependencyTargets] = useState<Record<string, string>>({});
+  const [dependencyBusy, setDependencyBusy] = useState<string | null>(null);
 
   async function loadMe() {
     setAuthLoading(true);
@@ -139,6 +141,44 @@ export default function App() {
     await loadCatalog();
   }
 
+  async function addDependency(featureId: string) {
+    const requiredFeatureId = dependencyTargets[featureId];
+    if (!requiredFeatureId) { setFeatureMessage("Hãy chọn Feature bắt buộc."); return; }
+    setDependencyBusy(featureId);
+    setFeatureMessage("");
+    try {
+      const response = await fetch(`/api/admin/catalog/features/${featureId}/dependencies`, {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requiredFeatureId })
+      });
+      const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
+      if (!response.ok) throw new Error(result.error?.message ?? "Không thể thêm dependency.");
+      setDependencyTargets((current) => ({ ...current, [featureId]: "" }));
+      setFeatureMessage("Đã thêm quan hệ phụ thuộc.");
+      await loadCatalog();
+    } catch (reason) {
+      setFeatureMessage(reason instanceof Error ? reason.message : "Thêm dependency thất bại.");
+    } finally { setDependencyBusy(null); }
+  }
+
+  async function removeDependency(featureId: string, dependencyId: string) {
+    if (!window.confirm("Gỡ quan hệ phụ thuộc này?")) return;
+    setDependencyBusy(featureId);
+    setFeatureMessage("");
+    try {
+      const response = await fetch(`/api/admin/catalog/features/${featureId}/dependencies/${dependencyId}`, {
+        method: "DELETE", credentials: "same-origin"
+      });
+      const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
+      if (!response.ok) throw new Error(result.error?.message ?? "Không thể gỡ dependency.");
+      setFeatureMessage("Đã gỡ quan hệ phụ thuộc.");
+      await loadCatalog();
+    } catch (reason) {
+      setFeatureMessage(reason instanceof Error ? reason.message : "Gỡ dependency thất bại.");
+    } finally { setDependencyBusy(null); }
+  }
+
   async function logout() {
     setBusy(true);
     try {
@@ -184,7 +224,7 @@ export default function App() {
         <p className="eyebrow">CONTROL CENTER / CATALOG</p>
         <h1>{section === "overview" ? "Quản trị nền tảng" : nav.find((item) => item.id === section)?.label}</h1>
         <p className="sub">{section === "overview" ? "Theo dõi dữ liệu catalog đang được Marketplace sử dụng." : nav.find((item) => item.id === section)?.hint}</p>
-        <div className="notice"><strong>Chế độ quản trị chỉ đọc</strong><span>Đăng nhập và phiên Admin đã được bảo vệ ở API. Các thao tác ghi catalog vẫn khóa cho đến khi từng module có permission policy và kiểm tra quyền phía máy chủ.</span></div>
+        <div className="notice"><strong>Quản trị có kiểm soát quyền</strong><span>Thao tác ghi được kiểm tra tại API theo vai trò. Feature mới ở trạng thái DRAFT cho đến khi Super Admin công bố.</span></div>
         {error && <div className="error-panel"><strong>Không thể tải catalog</strong><p>{error}</p><button onClick={() => void loadCatalog()}>Thử lại</button></div>}
         {loading && <p className="loading-line">Đang đồng bộ dữ liệu từ Catalog API...</p>}
         {!loading && !error && section === "overview" && <>
@@ -216,7 +256,9 @@ export default function App() {
               <button className="auth-submit" type="submit" disabled={featureSaving}>{featureSaving ? "Đang lưu..." : "Tạo Feature (DRAFT)"}</button>
               {featureMessage && <p className="auth-description" role="status">{featureMessage}</p>}
             </form>}
-            <div className="table-wrap"><table><thead><tr><th>Chức năng</th><th>Danh mục</th><th>Giá</th><th>Phụ thuộc</th><th>Phiên bản</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{filteredFeatures.map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.code}</small></td><td>{item.category}</td><td>{money(item.price)}</td><td>{item.dependencies.length ? item.dependencies.map((dependency) => dependency.name).join(", ") : "—"}</td><td>{item.version}</td><td>{item.status}</td><td>
+            <div className="table-wrap"><table><thead><tr><th>Chức năng</th><th>Danh mục</th><th>Giá</th><th>Phụ thuộc</th><th>Phiên bản</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{filteredFeatures.map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.code}</small></td><td>{item.category}</td><td>{money(item.price)}</td><td><div className="dependency-list">{item.dependencies.length ? item.dependencies.map((dependency) => <div className="dependency-chip" key={dependency.id}><span>{dependency.name}<small>{dependency.code}</small></span>{(user.role === "SUPER_ADMIN" || user.role === "PRODUCT_MANAGER") && <button className="dependency-remove" disabled={dependencyBusy === item.id} title="Gỡ dependency" onClick={() => void removeDependency(item.id, dependency.id)}>×</button>}</div>) : <span>—</span>}
+              {(user.role === "SUPER_ADMIN" || user.role === "PRODUCT_MANAGER") && <div className="dependency-add"><select aria-label={`Chọn dependency cho ${item.name}`} value={dependencyTargets[item.id] ?? ""} onChange={(e) => setDependencyTargets((current) => ({ ...current, [item.id]: e.target.value }))}><option value="">+ Chọn Feature bắt buộc</option>{catalog.features.filter((candidate) => candidate.id !== item.id && !item.dependencies.some((dependency) => dependency.id === candidate.id)).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name} ({candidate.code})</option>)}</select><button className="text-button" disabled={!dependencyTargets[item.id] || dependencyBusy === item.id} onClick={() => void addDependency(item.id)}>Thêm</button></div>}
+            </td><td>{item.version}</td><td>{item.status}</td><td>
               {(user.role === "SUPER_ADMIN" || user.role === "PRICING_MANAGER") && <button className="text-button" onClick={() => void changeFeaturePrice(item.id, item.price)}>Sửa giá</button>}
               {user.role === "SUPER_ADMIN" && item.status !== "PUBLISHED" && <button className="text-button" onClick={() => void changeFeatureStatus(item.id, "PUBLISHED")}>Công bố</button>}
               {user.role === "SUPER_ADMIN" && item.status !== "ARCHIVED" && <button className="text-button" onClick={() => void changeFeatureStatus(item.id, "ARCHIVED")}>Lưu trữ</button>}
