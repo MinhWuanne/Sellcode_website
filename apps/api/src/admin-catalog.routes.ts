@@ -67,7 +67,7 @@ adminCatalogRouter.get("/features", requireAdminRoles(...allAdminRoles), async (
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }]
     });
     response.json({ data: data.map(({ dependencies, ...feature }) => ({
-      ...feature, dependencies: dependencies.map((entry) => ({ id: entry.id, ...entry.requiredFeature }))
+      ...feature, dependencies: dependencies.map((entry) => ({ ...entry.requiredFeature, dependencyId: entry.id }))
     })) });
   } catch (error) { next(error); }
 });
