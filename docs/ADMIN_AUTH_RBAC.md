@@ -77,3 +77,18 @@ All endpoints are mounted under `/api/admin/catalog/bundles` and require an Admi
 | PATCH `/bundles/:id/status` | SUPER_ADMIN | Publish or archive a Bundle |
 
 Bundle composition updates validate every Feature ID and reject duplicates. The replacement is transactional, so a failed update does not leave a partially modified Bundle. Archived Features are not offered in the Admin composition selector. Bundle pricing remains independent of retail Feature prices; the pricing optimizer calculates the best purchasable mix at checkout time.
+
+
+## Theme Manager API
+
+All endpoints are mounted under `/api/admin/catalog/themes` and require an Admin session.
+
+| Endpoint | Permission | Purpose |
+| --- | --- | --- |
+| GET `/themes` | Any Admin role | Read all Theme Packages, including drafts and archived records |
+| POST `/themes` | SUPER_ADMIN, PRODUCT_MANAGER | Create a DRAFT Theme Package with project types and JSON manifest |
+| PATCH `/themes/:id` | SUPER_ADMIN, PRODUCT_MANAGER | Edit Theme metadata, project types, preview image and manifest |
+| PATCH `/themes/:id/price` | SUPER_ADMIN, PRICING_MANAGER | Set Theme price |
+| PATCH `/themes/:id/status` | SUPER_ADMIN | Publish or archive a Theme |
+
+Theme preview images must use HTTPS. A Theme cannot be published without at least one supported project type and a JSON object manifest. The current Admin form creates the metadata and an empty manifest; richer Theme Package authoring (tokens, layouts, components, templates, assets and version compatibility) remains a separate implementation phase.
