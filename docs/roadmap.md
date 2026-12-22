@@ -9,10 +9,12 @@
 - [ ] Install dependencies and run build/typecheck locally
 
 ## Phase 1 — Domain and data
-- [ ] Finalize dependency semantics (AND/OR, conflicts, version constraints)
-- [ ] Finalize bundle pricing and entitlement rules
+- [x] Implement mandatory AND-dependency closure with selected/required states
+- [x] Implement exact bundle-vs-retail optimization for up to 18 unowned items
+- [x] Add regression tests for dependency chains, shared requirements, cycles, ownership and bundle savings
+- [ ] Extend dependency rules with OR groups, conflicts and version constraints
+- [ ] Finalize entitlement rules and persistent ownership records
 - [ ] Complete Prisma schema and migrations
-- [ ] Add unit tests for dependency and pricing engines
 
 ## Phase 2 — Customer experience
 - [ ] Project type selection
