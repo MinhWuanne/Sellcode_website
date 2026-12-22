@@ -142,6 +142,20 @@ adminCatalogRouter.patch("/features/:id/status", requireAdminRoles(AccountRole.S
     return;
   }
   try {
+    if (status !== CatalogStatus.PUBLISHED) {
+      const references = await prisma.feature.findUnique({
+        where: { id: request.params.id },
+        select: {
+          requiredBy: { where: { feature: { status: CatalogStatus.PUBLISHED } }, select: { feature: { select: { name: true } } } },
+          bundleItems: { where: { bundle: { status: CatalogStatus.PUBLISHED } }, select: { bundle: { select: { name: true } } } }
+        }
+      });
+      if (!references) { response.status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy Feature." } }); return; }
+      if (references.requiredBy.length || references.bundleItems.length) {
+        response.status(409).json({ error: { code: "PUBLISHED_CATALOG_DEPENDENCY", message: "Feature đang được Feature hoặc Bundle đã công bố sử dụng. Hãy cập nhật các mục phụ thuộc trước." } });
+        return;
+      }
+    }
     const updated = await prisma.feature.update({
       where: { id: request.params.id }, data: { status },
       select: { id: true, code: true, name: true, status: true, updatedAt: true }
@@ -160,11 +174,12 @@ adminCatalogRouter.post("/features/:id/dependencies", requireAdminRoles(...produ
   try {
     const created = await prisma.$transaction(async (tx) => {
       const [source, target, edges] = await Promise.all([
-        tx.feature.findUnique({ where: { id: featureId }, select: { id: true } }),
-        tx.feature.findUnique({ where: { id: requiredFeatureId }, select: { id: true } }),
+        tx.feature.findUnique({ where: { id: featureId }, select: { id: true, status: true } }),
+        tx.feature.findUnique({ where: { id: requiredFeatureId }, select: { id: true, status: true } }),
         tx.featureDependency.findMany({ select: { featureId: true, requiredFeatureId: true } })
       ]);
       if (!source || !target) throw Object.assign(new Error("FEATURE_NOT_FOUND"), { code: "FEATURE_NOT_FOUND" });
+      if (source.status === CatalogStatus.PUBLISHED && target.status !== CatalogStatus.PUBLISHED) throw Object.assign(new Error("PUBLISHED_FEATURE_REQUIRES_PUBLISHED_DEPENDENCY"), { code: "PUBLISHED_FEATURE_REQUIRES_PUBLISHED_DEPENDENCY" });
       const graph = new Map<string, string[]>();
       for (const edge of edges) graph.set(edge.featureId, [...(graph.get(edge.featureId) ?? []), edge.requiredFeatureId]);
       const pending = [requiredFeatureId];
@@ -185,6 +200,10 @@ adminCatalogRouter.post("/features/:id/dependencies", requireAdminRoles(...produ
   } catch (error) {
     if (error instanceof Error && error.message === "FEATURE_NOT_FOUND") {
       response.status(404).json({ error: { code: "FEATURE_NOT_FOUND", message: "Không tìm thấy Feature." } });
+      return;
+    }
+    if (error instanceof Error && error.message === "PUBLISHED_FEATURE_REQUIRES_PUBLISHED_DEPENDENCY") {
+      response.status(409).json({ error: { code: "PUBLISHED_FEATURE_REQUIRES_PUBLISHED_DEPENDENCY", message: "Feature đã công bố chỉ được phụ thuộc vào Feature cũng đã công bố." } });
       return;
     }
     if (error instanceof Error && error.message === "DEPENDENCY_CYCLE") {
@@ -263,6 +282,14 @@ adminCatalogRouter.post("/bundles", requireAdminRoles(...productManagers), async
       response.status(400).json({ error: { code: "UNKNOWN_FEATURE", message: "Danh sách có Feature không tồn tại." } });
       return;
     }
+    if (error instanceof Error && error.message === "PUBLISHED_BUNDLE_CANNOT_BE_EMPTY") {
+      response.status(409).json({ error: { code: "EMPTY_PUBLISHED_BUNDLE", message: "Bundle đã công bố phải có ít nhất một Feature." } });
+      return;
+    }
+    if (error instanceof Error && error.message === "PUBLISHED_BUNDLE_REQUIRES_PUBLISHED_FEATURES") {
+      response.status(409).json({ error: { code: "UNPUBLISHED_BUNDLE_FEATURE", message: "Bundle đã công bố chỉ được chứa Feature đã công bố." } });
+      return;
+    }
     handleWriteError(error, response);
   }
 });
@@ -304,11 +331,16 @@ adminCatalogRouter.put("/bundles/:id/items", requireAdminRoles(...productManager
   try {
     const updated = await prisma.$transaction(async (tx) => {
       const [bundle, count] = await Promise.all([
-        tx.bundle.findUnique({ where: { id: request.params.id }, select: { id: true } }),
+        tx.bundle.findUnique({ where: { id: request.params.id }, select: { id: true, status: true } }),
         tx.feature.count({ where: { id: { in: featureIds } } })
       ]);
       if (!bundle) throw new Error("BUNDLE_NOT_FOUND");
       if (count !== featureIds.length) throw new Error("BUNDLE_FEATURE_NOT_FOUND");
+      if (bundle.status === CatalogStatus.PUBLISHED && featureIds.length === 0) throw new Error("PUBLISHED_BUNDLE_CANNOT_BE_EMPTY");
+      if (bundle.status === CatalogStatus.PUBLISHED && featureIds.length) {
+        const publishedCount = await tx.feature.count({ where: { id: { in: featureIds }, status: CatalogStatus.PUBLISHED } });
+        if (publishedCount !== featureIds.length) throw new Error("PUBLISHED_BUNDLE_REQUIRES_PUBLISHED_FEATURES");
+      }
       await tx.bundleItem.deleteMany({ where: { bundleId: bundle.id } });
       if (featureIds.length) await tx.bundleItem.createMany({
         data: featureIds.map((featureId: string) => ({ bundleId: bundle.id, featureId }))
@@ -349,6 +381,17 @@ adminCatalogRouter.patch("/bundles/:id/status", requireAdminRoles(AccountRole.SU
     return;
   }
   try {
+    if (status === CatalogStatus.PUBLISHED) {
+      const bundle = await prisma.bundle.findUnique({
+        where: { id: request.params.id },
+        select: { items: { select: { feature: { select: { status: true } } } } }
+      });
+      if (!bundle) { response.status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy Bundle." } }); return; }
+      if (!bundle.items.length || bundle.items.some((item) => item.feature.status !== CatalogStatus.PUBLISHED)) {
+        response.status(409).json({ error: { code: "BUNDLE_NOT_READY", message: "Bundle phải có ít nhất một Feature và tất cả Feature thành phần phải được công bố trước." } });
+        return;
+      }
+    }
     const updated = await prisma.bundle.update({
       where: { id: request.params.id }, data: { status },
       select: { id: true, code: true, name: true, status: true, updatedAt: true }
