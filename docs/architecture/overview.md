@@ -34,3 +34,19 @@ yet connected to persistent API catalog data, checkout, or license issuance.
 
 OR-dependencies, conflicts, version constraints, persistent catalog administration, authentication,
 and database-backed ownership remain future work.
+
+## Persistent catalog data
+
+The PostgreSQL schema stores Features, mandatory FeatureDependency edges, Bundles and their
+component Features, and Themes with a JSON manifest plus supported project types. Catalog
+records default to DRAFT; public read endpoints expose PUBLISHED records only.
+
+Public endpoints:
+- GET /api/catalog
+- GET /api/catalog/features
+- GET /api/catalog/bundles
+- GET /api/catalog/themes?projectType=...
+
+The API reads catalog data through Prisma. Admin write endpoints and authorization are intentionally
+not exposed yet; they will be added after authentication and resource-level permission checks exist.
+Prices are stored as integer VND amounts to avoid floating-point currency calculations.
