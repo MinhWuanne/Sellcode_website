@@ -1,6 +1,7 @@
 import { Router, type Response } from "express";
 import { AccountRole, CatalogStatus, Prisma, PrismaClient } from "@prisma/client";
 import { requireAdmin, requireAdminMutation, requireAdminRoles } from "./admin-auth.routes.js";
+import { validateThemeManifest } from "../../../packages/theme-system/src/index.js";
 
 const prisma = new PrismaClient();
 export const adminCatalogRouter = Router();
@@ -449,6 +450,11 @@ adminCatalogRouter.post("/themes", requireAdminRoles(...productManagers), async 
     invalid(response, "Ảnh preview phải sử dụng HTTPS.");
     return;
   }
+  const manifestValidation = validateThemeManifest(manifest, projectTypes as string[]);
+  if (!manifestValidation.valid) {
+    invalid(response, "Theme Package chưa hợp lệ: " + manifestValidation.errors.join(" "));
+    return;
+  }
   try {
     const data = await prisma.theme.create({
       data: {
@@ -484,6 +490,13 @@ adminCatalogRouter.patch("/themes/:id", requireAdminRoles(...productManagers), a
     || manifest !== undefined && (typeof manifest !== "object" || manifest === null || Array.isArray(manifest))) {
     invalid(response, "Dữ liệu cập nhật Theme không hợp lệ.");
     return;
+  }
+  if (manifest !== undefined) {
+    const current = await prisma.theme.findUnique({ where: { id: routeParam(request.params.id) }, select: { projectTypes: true } });
+    if (!current) { response.status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy Theme." } }); return; }
+    const targetProjectTypes = projectTypes === undefined ? current.projectTypes : projectTypes as string[];
+    const validation = validateThemeManifest(manifest, targetProjectTypes);
+    if (!validation.valid) { invalid(response, "Theme Package chưa hợp lệ: " + validation.errors.join(" ")); return; }
   }
   const data: Prisma.ThemeUpdateInput = {};
   if (name !== undefined) data.name = name;
@@ -525,8 +538,9 @@ adminCatalogRouter.patch("/themes/:id/status", requireAdminRoles(AccountRole.SUP
     if (status === CatalogStatus.PUBLISHED) {
       const theme = await prisma.theme.findUnique({ where: { id: routeParam(request.params.id) }, select: { projectTypes: true, manifest: true } });
       if (!theme) { response.status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy Theme." } }); return; }
-      if (!theme.projectTypes.length || typeof theme.manifest !== "object" || theme.manifest === null || Array.isArray(theme.manifest)) {
-        response.status(409).json({ error: { code: "THEME_NOT_READY", message: "Theme phải có loại dự án và manifest JSON hợp lệ trước khi công bố." } });
+      const validation = validateThemeManifest(theme.manifest, theme.projectTypes);
+      if (!validation.valid) {
+        response.status(409).json({ error: { code: "THEME_NOT_READY", message: "Theme Package chưa đủ điều kiện công bố: " + validation.errors.join(" ") } });
         return;
       }
     }
