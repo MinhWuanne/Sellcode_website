@@ -7,7 +7,7 @@ export const adminCatalogRouter = Router();
 
 const productManagers = [AccountRole.SUPER_ADMIN, AccountRole.PRODUCT_MANAGER];
 const pricingManagers = [AccountRole.SUPER_ADMIN, AccountRole.PRICING_MANAGER];
-const allAdminRoles = [...productManagers, ...pricingManagers, AccountRole.SUPPORT, AccountRole.DEVELOPER];
+const allAdminRoles = [...productManagers, ...pricingManagers, AccountRole.ORDER_MANAGER, AccountRole.SUPPORT, AccountRole.DEVELOPER];
 const featureSelect = {
   id: true, code: true, slug: true, name: true, description: true, category: true,
   price: true, currency: true, status: true, version: true, sortOrder: true,
