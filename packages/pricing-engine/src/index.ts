@@ -70,6 +70,9 @@ export function calculatePrice(
   for (const bundle of candidates) {
     const snapshot = [...states.entries()];
     for (const [mask, state] of snapshot) {
+      // A feature covered by one bundle must not be charged again by another.
+      // Only combine bundles whose requested-item coverage is disjoint.
+      if ((mask & bundle.mask) !== 0n) continue;
       const nextMask = mask | bundle.mask;
       const nextCost = state.cost + bundle.price;
       const current = states.get(nextMask);
