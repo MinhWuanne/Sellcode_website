@@ -12,7 +12,7 @@ const featureSelect = {
   id: true, code: true, slug: true, name: true, description: true, category: true,
   price: true, currency: true, status: true, version: true, sortOrder: true,
   createdAt: true, updatedAt: true,
-  dependencies: { select: { requiredFeature: { select: { id: true, code: true, name: true } } } }
+  dependencies: { select: { id: true, requiredFeature: { select: { id: true, code: true, name: true } } } }
 } satisfies Prisma.FeatureSelect;
 
 adminCatalogRouter.use(requireAdmin);
@@ -67,7 +67,7 @@ adminCatalogRouter.get("/features", requireAdminRoles(...allAdminRoles), async (
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }]
     });
     response.json({ data: data.map(({ dependencies, ...feature }) => ({
-      ...feature, dependencies: dependencies.map((entry) => entry.requiredFeature)
+      ...feature, dependencies: dependencies.map((entry) => ({ id: entry.id, ...entry.requiredFeature }))
     })) });
   } catch (error) { next(error); }
 });
@@ -119,7 +119,7 @@ adminCatalogRouter.patch("/features/:id", requireAdminRoles(...productManagers),
   if (Object.keys(data).length === 0) { invalid(response, "Không có trường nào được cập nhật."); return; }
   try {
     const updated = await prisma.feature.update({ where: { id: request.params.id }, data, select: featureSelect });
-    response.json({ data: { ...updated, dependencies: updated.dependencies.map((entry) => entry.requiredFeature) } });
+    response.json({ data: { ...updated, dependencies: updated.dependencies.map((entry) => ({ id: entry.id, ...entry.requiredFeature })) } });
   } catch (error) { handleWriteError(error, response); }
 });
 
