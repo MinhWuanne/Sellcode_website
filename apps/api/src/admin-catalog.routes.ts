@@ -282,14 +282,6 @@ adminCatalogRouter.post("/bundles", requireAdminRoles(...productManagers), async
       response.status(400).json({ error: { code: "UNKNOWN_FEATURE", message: "Danh sách có Feature không tồn tại." } });
       return;
     }
-    if (error instanceof Error && error.message === "PUBLISHED_BUNDLE_CANNOT_BE_EMPTY") {
-      response.status(409).json({ error: { code: "EMPTY_PUBLISHED_BUNDLE", message: "Bundle đã công bố phải có ít nhất một Feature." } });
-      return;
-    }
-    if (error instanceof Error && error.message === "PUBLISHED_BUNDLE_REQUIRES_PUBLISHED_FEATURES") {
-      response.status(409).json({ error: { code: "UNPUBLISHED_BUNDLE_FEATURE", message: "Bundle đã công bố chỉ được chứa Feature đã công bố." } });
-      return;
-    }
     handleWriteError(error, response);
   }
 });
@@ -356,6 +348,14 @@ adminCatalogRouter.put("/bundles/:id/items", requireAdminRoles(...productManager
     }
     if (error instanceof Error && error.message === "BUNDLE_FEATURE_NOT_FOUND") {
       response.status(400).json({ error: { code: "UNKNOWN_FEATURE", message: "Danh sách có Feature không tồn tại." } });
+      return;
+    }
+    if (error instanceof Error && error.message === "PUBLISHED_BUNDLE_CANNOT_BE_EMPTY") {
+      response.status(409).json({ error: { code: "EMPTY_PUBLISHED_BUNDLE", message: "Bundle đã công bố phải có ít nhất một Feature." } });
+      return;
+    }
+    if (error instanceof Error && error.message === "PUBLISHED_BUNDLE_REQUIRES_PUBLISHED_FEATURES") {
+      response.status(409).json({ error: { code: "UNPUBLISHED_BUNDLE_FEATURE", message: "Bundle đã công bố chỉ được chứa Feature đã công bố." } });
       return;
     }
     handleWriteError(error, response);
