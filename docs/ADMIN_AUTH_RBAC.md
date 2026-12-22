@@ -76,7 +76,7 @@ All endpoints are mounted under `/api/admin/catalog/bundles` and require an Admi
 | PATCH `/bundles/:id/price` | SUPER_ADMIN, PRICING_MANAGER | Set the Bundle price |
 | PATCH `/bundles/:id/status` | SUPER_ADMIN | Publish or archive a Bundle |
 
-Bundle composition updates validate every Feature ID and reject duplicates. The replacement is transactional, so a failed update does not leave a partially modified Bundle. Archived Features are not offered in the Admin composition selector. Bundle pricing remains independent of retail Feature prices; the pricing optimizer calculates the best purchasable mix at checkout time.
+Bundle composition updates validate every Feature ID and reject duplicates. The replacement is transactional, so a failed update does not leave a partially modified Bundle. Archived Features are not offered in the Admin composition selector. A published Bundle must contain at least one Feature, and every included Feature must also be published. Published Features cannot be unpublished while a published Bundle or another published Feature depends on them; update those catalog references first. Bundle pricing remains independent of retail Feature prices; the pricing optimizer calculates the best purchasable mix at checkout time.
 
 
 ## Theme Manager API
@@ -91,4 +91,4 @@ All endpoints are mounted under `/api/admin/catalog/themes` and require an Admin
 | PATCH `/themes/:id/price` | SUPER_ADMIN, PRICING_MANAGER | Set Theme price |
 | PATCH `/themes/:id/status` | SUPER_ADMIN | Publish or archive a Theme |
 
-Theme preview images must use HTTPS. A Theme cannot be published without at least one supported project type and a JSON object manifest. The current Admin form creates the metadata and an empty manifest; richer Theme Package authoring (tokens, layouts, components, templates, assets and version compatibility) remains a separate implementation phase.
+Theme preview images must use HTTPS. A Theme cannot be published without at least one supported project type and a JSON object manifest. The current Admin form creates the metadata and an empty manifest; richer Theme Package authoring (tokens, layouts, components, templates, assets and version compatibility) remains a separate implementation phase. A published Theme must declare at least one project type and contain a JSON object manifest.
