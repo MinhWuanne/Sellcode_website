@@ -1,7 +1,7 @@
 import { Router, type Response } from "express";
 import { AccountRole, CatalogStatus, Prisma, PrismaClient } from "@prisma/client";
 import { requireAdmin, requireAdminMutation, requireAdminRoles } from "./admin-auth.routes.js";
-import { validateThemeManifest } from "../../../packages/theme-system/src/index.js";
+import { validateThemeManifest } from "./theme-manifest.js";
 
 const prisma = new PrismaClient();
 export const adminCatalogRouter = Router();
