@@ -1,46 +1,81 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { resolveDependencies } from "@sellcode/dependency-engine";
 import { calculatePrice } from "@sellcode/pricing-engine";
 
-const features = [
-  { id: "catalog", name: "Danh mục & sản phẩm", group: "Nền tảng", description: "Quản lý danh mục, sản phẩm và trang chi tiết.", price: 0, requires: [] },
-  { id: "accounts", name: "Tài khoản khách hàng", group: "Nền tảng", description: "Đăng ký, đăng nhập và hồ sơ khách hàng.", price: 0, requires: [] },
-  { id: "cart", name: "Giỏ hàng", group: "Bán hàng", description: "Thêm, sửa số lượng và quản lý giỏ hàng.", price: 120000, requires: ["catalog"] },
-  { id: "orders", name: "Quản lý đơn hàng", group: "Bán hàng", description: "Tạo đơn, theo dõi trạng thái và lịch sử mua.", price: 180000, requires: ["cart"] },
-  { id: "payment", name: "Thanh toán trực tuyến", group: "Bán hàng", description: "Tích hợp quy trình thanh toán trực tuyến.", price: 250000, requires: ["orders"] },
-  { id: "voucher", name: "Voucher & khuyến mãi", group: "Tăng trưởng", description: "Mã giảm giá, điều kiện áp dụng và chiến dịch.", price: 120000, requires: ["orders"] },
-  { id: "membership", name: "Hạng thành viên", group: "Tăng trưởng", description: "Điểm thưởng, hạng thành viên và ưu đãi.", price: 300000, requires: ["accounts"] },
-  { id: "chat", name: "Chat hỗ trợ", group: "Tăng trưởng", description: "Trao đổi giữa khách hàng và nhân viên.", price: 150000, requires: ["accounts"] }
-];
-
-const bundles = [
-  { id: "sales-starter", name: "Bộ bán hàng cơ bản", price: 250000, includes: ["cart", "orders"] }
-];
+type ApiFeature = {
+  id: string; code: string; name: string; description: string | null;
+  category: string; price: number; dependencies: { id: string; code: string; name: string }[];
+};
+type ApiBundle = {
+  id: string; code: string; name: string; description: string | null;
+  price: number; features: { id: string; code: string; name: string }[];
+};
+type ApiTheme = {
+  id: string; code: string; name: string; description: string | null;
+  category: string; projectTypes: string[]; previewImage: string | null; price: number;
+};
+type CatalogResponse = { data: { features: ApiFeature[]; bundles: ApiBundle[]; themes: ApiTheme[] } };
 
 const money = (value: number) => new Intl.NumberFormat("vi-VN", {
   style: "currency", currency: "VND", maximumFractionDigits: 0
 }).format(value);
 
+const categoryNames: Record<string, string> = {
+  commerce: "Bán hàng", operations: "Vận hành", marketing: "Tăng trưởng",
+  customer: "Chăm sóc khách hàng", analytics: "Phân tích"
+};
+
 export default function App() {
+  const [catalog, setCatalog] = useState<CatalogResponse["data"]>({ features: [], bundles: [], themes: [] });
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [projectType, setProjectType] = useState("fashion");
+  const [selectedTheme, setSelectedTheme] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/catalog", { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Không thể tải catalog (HTTP ${response.status}).`);
+        return response.json() as Promise<CatalogResponse>;
+      })
+      .then((result) => {
+        setCatalog(result.data);
+        setLoadError("");
+      })
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.name === "AbortError") return;
+        setLoadError(error instanceof Error ? error.message : "Không thể kết nối Catalog API.");
+      })
+      .finally(() => setLoading(false));
+    return () => controller.abort();
+  }, []);
+
+  const engineFeatures = useMemo(() => catalog.features.map((feature) => ({
+    id: feature.code,
+    requires: feature.dependencies.map((dependency) => dependency.code)
+  })), [catalog.features]);
 
   const resolution = useMemo(
-    () => resolveDependencies(features, selectedIds),
-    [selectedIds]
+    () => resolveDependencies(engineFeatures, selectedIds),
+    [engineFeatures, selectedIds]
   );
-  const pricing = useMemo(
-    () => calculatePrice(
-      resolution.features.map((feature) => feature.id),
-      [],
-      features.map(({ id, price, requires }) => ({ id, price, requires })),
-      bundles
-    ),
-    [resolution]
-  );
+  const engineBundles = useMemo(() => catalog.bundles.map((bundle) => ({
+    id: bundle.code, price: bundle.price, includes: bundle.features.map((feature) => feature.code)
+  })), [catalog.bundles]);
+  const pricing = useMemo(() => calculatePrice(
+    resolution.features.map((feature) => feature.id),
+    [],
+    catalog.features.map((feature) => ({ id: feature.code, price: feature.price })),
+    engineBundles
+  ), [resolution, catalog.features, engineBundles]);
 
   const selectedCount = resolution.features.length;
-  const groups = [...new Set(features.map((feature) => feature.group))];
+  const groups = [...new Set(catalog.features.map((feature) => feature.category))];
+  const themes = catalog.themes.filter((theme) =>
+    theme.projectTypes.length === 0 || theme.projectTypes.includes(projectType) || theme.projectTypes.includes("ecommerce")
+  );
 
   function toggleFeature(id: string) {
     setSelectedIds((current) =>
@@ -54,6 +89,7 @@ export default function App() {
         <a className="brand" href="/">sellcode<span>.</span></a>
         <nav aria-label="Điều hướng chính">
           <a href="#builder">Studio Builder</a>
+          <a href="#themes">Kho giao diện</a>
           <a href="#process">Cách hoạt động</a>
         </nav>
         <a className="login" href="#account">Đăng nhập</a>
@@ -71,7 +107,7 @@ export default function App() {
         <div className="builder-intro">
           <p className="eyebrow">YOUR PROJECT WORKSPACE</p>
           <h2>Cấu hình bộ source</h2>
-          <p>Chọn loại dự án, sau đó bật các chức năng bạn cần. Module bắt buộc sẽ tự sáng theo quan hệ phụ thuộc.</p>
+          <p>Chọn loại dự án, sau đó bật các chức năng bạn cần. Module bắt buộc sẽ tự sáng theo quan hệ phụ thuộc từ database.</p>
           <label className="field-label" htmlFor="project-type">Loại dự án</label>
           <select id="project-type" className="project-select" value={projectType} onChange={(event) => setProjectType(event.target.value)}>
             <option value="fashion">Website thời trang</option>
@@ -79,6 +115,7 @@ export default function App() {
             <option value="electronics">Website điện tử</option>
             <option value="cosmetics">Website mỹ phẩm</option>
             <option value="furniture">Website nội thất</option>
+            <option value="portfolio">Portfolio / giới thiệu</option>
           </select>
           <div className="lamp-legend">
             <span><i className="legend-lamp selected" /> Đã chọn</span>
@@ -89,23 +126,26 @@ export default function App() {
 
         <div className="feature-workspace">
           <div className="feature-toolbar">
-            <span>FEATURE SELECTOR</span>
+            <span>FEATURE SELECTOR · LIVE CATALOG</span>
             <strong>{selectedCount} module đang bật</strong>
           </div>
-          {groups.map((group) => (
+          {loading && <p className="catalog-state">Đang tải kho chức năng từ hệ thống...</p>}
+          {!loading && loadError && <div className="catalog-error"><strong>Không tải được catalog</strong><p>{loadError}</p><button type="button" onClick={() => window.location.reload()}>Thử tải lại</button></div>}
+          {!loading && !loadError && catalog.features.length === 0 && <p className="catalog-state">Chưa có chức năng được công bố.</p>}
+          {!loading && !loadError && groups.map((group) => (
             <section className="feature-group" key={group}>
-              <h3>{group}</h3>
+              <h3>{categoryNames[group] ?? group}</h3>
               <div className="feature-grid">
-                {features.filter((feature) => feature.group === group).map((feature) => {
-                  const state = resolution.features.find((item) => item.id === feature.id);
+                {catalog.features.filter((feature) => feature.category === group).map((feature) => {
+                  const state = resolution.features.find((item) => item.id === feature.code);
                   const status = state?.status ?? "off";
                   return (
                     <button
                       className={`feature-card ${status}`}
-                      key={feature.id}
+                      key={feature.code}
                       type="button"
-                      aria-pressed={selectedIds.includes(feature.id)}
-                      onClick={() => toggleFeature(feature.id)}
+                      aria-pressed={selectedIds.includes(feature.code)}
+                      onClick={() => toggleFeature(feature.code)}
                     >
                       <span className="feature-card-top">
                         <i className={`feature-lamp ${status}`} />
@@ -114,13 +154,15 @@ export default function App() {
                       <strong>{feature.name}</strong>
                       <span className="feature-description">{feature.description}</span>
                       <span className="feature-price">{feature.price === 0 ? "Miễn phí" : money(feature.price)}</span>
+                      {feature.dependencies.length > 0 && <span className="feature-dependency">Cần: {feature.dependencies.map((item) => item.name).join(", ")}</span>}
                     </button>
                   );
                 })}
               </div>
             </section>
           ))}
-          <p className="engine-note">Đây là catalog dữ liệu mẫu để nghiệm thu luồng chọn chức năng. Danh mục chính thức sẽ được quản lý từ Admin và API.</p>
+          {resolution.errors.length > 0 && <p className="catalog-error">{resolution.errors.join(" · ")}</p>}
+          <p className="engine-note">Dữ liệu và giá hiển thị được tải trực tiếp từ Catalog API. Các đèn phụ thuộc được tính bởi Dependency Engine.</p>
         </div>
       </section>
 
@@ -135,19 +177,35 @@ export default function App() {
           </div>
         </div>
         <aside className="quote-card">
-          <div className="quote-card-heading"><span>TẠM TÍNH</span><small>DEMO · VND</small></div>
+          <div className="quote-card-heading"><span>TẠM TÍNH</span><small>CATALOG · VND</small></div>
           <strong className="quote-total">{money(pricing.total)}</strong>
           {pricing.savings > 0 && <p className="saving">Tiết kiệm {money(pricing.savings)} nhờ bundle</p>}
           <div className="quote-divider" />
           <div className="quote-line"><span>Module cần mua</span><strong>{pricing.selectedItems.length}</strong></div>
           {pricing.selectedBundles.map((id) => {
-            const bundle = bundles.find((item) => item.id === id)!;
-            return <div className="quote-line" key={id}><span>{bundle.name}</span><strong>{money(bundle.price)}</strong></div>;
+            const bundle = catalog.bundles.find((item) => item.code === id);
+            return bundle ? <div className="quote-line" key={id}><span>{bundle.name}</span><strong>{money(bundle.price)}</strong></div> : null;
           })}
-          <div className="quote-line"><span>Module miễn phí / phụ thuộc</span><strong>{resolution.features.filter((item) => features.find((feature) => feature.id === item.id)?.price === 0).length}</strong></div>
-          <button className="checkout-button" type="button" disabled={selectedCount === 0}>Tiếp tục cấu hình <span>→</span></button>
-          <p className="quote-disclaimer">Báo giá minh họa, chưa phải giá bán chính thức. Chưa có thanh toán hoặc ghi nhận quyền sở hữu.</p>
+          <div className="quote-line"><span>Module miễn phí / phụ thuộc</span><strong>{resolution.features.filter((item) => catalog.features.find((feature) => feature.code === item.id)?.price === 0).length}</strong></div>
+          <button className="checkout-button" type="button" disabled={selectedCount === 0 || loading || Boolean(loadError)}>Tiếp tục cấu hình <span>→</span></button>
+          <p className="quote-disclaimer">Báo giá lấy từ dữ liệu Catalog hiện tại. Chưa có thanh toán hoặc ghi nhận quyền sở hữu.</p>
         </aside>
+      </section>
+
+      <section className="themes-section" id="themes">
+        <div><p className="eyebrow">INDEPENDENT THEME LIBRARY</p><h2>Chọn giao diện</h2><p>Theme độc lập với Feature. Bạn có thể đổi giao diện mà không làm thay đổi logic nghiệp vụ.</p></div>
+        {loading ? <p className="catalog-state">Đang tải giao diện...</p> : themes.length === 0 ? <p className="catalog-state">Chưa có Theme phù hợp với loại dự án này.</p> : (
+          <div className="theme-grid">
+            {themes.map((theme) => (
+              <button className={`theme-card ${selectedTheme === theme.code ? "active" : ""}`} key={theme.code} type="button" onClick={() => setSelectedTheme(theme.code)} aria-pressed={selectedTheme === theme.code}>
+                {theme.previewImage ? <img src={theme.previewImage} alt={`Xem trước ${theme.name}`} /> : <div className="theme-preview"><span>{theme.category.toUpperCase()}</span><strong>{theme.name}</strong></div>}
+                <span className="theme-card-info"><strong>{theme.name}</strong><b>{theme.price === 0 ? "Miễn phí" : money(theme.price)}</b></span>
+                <small>{theme.description}</small>
+                {selectedTheme === theme.code && <em>ĐÃ CHỌN</em>}
+              </button>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="process" id="process">
