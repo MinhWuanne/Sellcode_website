@@ -34,7 +34,23 @@ Bootstrap is intentionally one-shot: it refuses to overwrite an existing account
 | DEVELOPER | Technical configuration, integration and diagnostics |
 | CUSTOMER | Marketplace account; no Admin access |
 
-Use `requireAdmin` and then `requireAdminRoles(...roles)` on every future protected Admin API route. The role checks must run on the server; hiding controls in React is not authorization.
+Use `requireAdmin` and then `requireAdminRoles(...roles)` on every protected Admin API route. The role checks must run on the server; hiding controls in React is not authorization.
+
+## Feature Manager API
+
+All endpoints are mounted under `/api/admin/catalog` and require a valid Admin session.
+
+| Endpoint | Permission | Purpose |
+| --- | --- | --- |
+| GET `/features` | Any Admin role | Read all Features, including drafts and archived records |
+| POST `/features` | SUPER_ADMIN, PRODUCT_MANAGER | Create a Feature as DRAFT; initial price is zero |
+| PATCH `/features/:id` | SUPER_ADMIN, PRODUCT_MANAGER | Edit Feature metadata |
+| PATCH `/features/:id/price` | SUPER_ADMIN, PRICING_MANAGER | Change Feature price |
+| PATCH `/features/:id/status` | SUPER_ADMIN | Publish, unpublish to draft, or archive |
+| POST `/features/:id/dependencies` | SUPER_ADMIN, PRODUCT_MANAGER | Add a required Feature dependency; cycle checks run server-side |
+| DELETE `/features/:id/dependencies/:dependencyId` | SUPER_ADMIN, PRODUCT_MANAGER | Remove a dependency edge |
+
+Feature deletion is intentionally replaced by archival so existing Bundles and projects are not broken. A Feature is created as DRAFT and is not visible to Marketplace until a Super Admin publishes it. Pricing and content permissions are separate.
 
 ## Production hardening still required
 
