@@ -99,3 +99,32 @@ export function validateThemeManifest(value: unknown, projectTypes?: string[]): 
   }
   return { valid: errors.length === 0, errors };
 }
+
+export type ThemeCssVariables = Record<`--theme-${string}`, string>;
+
+export function resolveThemeManifest(value: unknown, projectTypes: string[] = ["ecommerce"]): ThemeManifest {
+  const validation = validateThemeManifest(value, projectTypes);
+  return validation.valid ? value as ThemeManifest : createDefaultThemeManifest(projectTypes);
+}
+
+export function createThemeCssVariables(manifest: ThemeManifest): ThemeCssVariables {
+  const { colors, typography, spacing, radius, shadows } = manifest.tokens;
+  return {
+    "--theme-primary": colors.primary,
+    "--theme-secondary": colors.secondary,
+    "--theme-background": colors.background,
+    "--theme-surface": colors.surface,
+    "--theme-text": colors.text,
+    "--theme-muted": colors.muted,
+    "--theme-accent": colors.accent,
+    "--theme-font": typography.fontFamily,
+    "--theme-heading-font": typography.headingFontFamily,
+    "--theme-font-size": typography.baseFontSize,
+    "--theme-spacing-unit": spacing.unit,
+    "--theme-section-spacing": spacing.section,
+    "--theme-radius-sm": radius.small,
+    "--theme-radius-md": radius.medium,
+    "--theme-radius-lg": radius.large,
+    "--theme-card-shadow": shadows.card
+  };
+}
