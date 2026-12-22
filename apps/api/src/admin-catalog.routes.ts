@@ -1,0 +1,208 @@
+import { Router, type Request, type Response } from "express";
+import { AccountRole, CatalogStatus, Prisma, PrismaClient } from "@prisma/client";
+import { requireAdmin, requireAdminRoles } from "./admin-auth.routes.js";
+
+const prisma = new PrismaClient();
+export const adminCatalogRouter = Router();
+
+const productManagers = [AccountRole.SUPER_ADMIN, AccountRole.PRODUCT_MANAGER];
+const pricingManagers = [AccountRole.SUPER_ADMIN, AccountRole.PRICING_MANAGER];
+const featureSelect = {
+  id: true, code: true, slug: true, name: true, description: true, category: true,
+  price: true, currency: true, status: true, version: true, sortOrder: true,
+  createdAt: true, updatedAt: true,
+  dependencies: { select: { requiredFeature: { select: { id: true, code: true, name: true } } } }
+} satisfies Prisma.FeatureSelect;
+
+adminCatalogRouter.use(requireAdmin);
+adminCatalogRouter.use((_request, response, next) => {
+  response.setHeader("Cache-Control", "no-store");
+  next();
+});
+
+function text(value: unknown, max: number): string | null {
+  if (typeof value !== "string") return null;
+  const normalized = value.trim();
+  return normalized.length > 0 && normalized.length <= max ? normalized : null;
+}
+
+function optionalText(value: unknown, max: number): string | undefined | null {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || value.trim().length > max) return null;
+  return value.trim();
+}
+
+function integer(value: unknown, min = 0, max = 2_000_000_000): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max ? value : null;
+}
+
+function invalid(response: Response, message: string) {
+  response.status(400).json({ error: { code: "VALIDATION_ERROR", message } });
+}
+
+function handleWriteError(error: unknown, response: Response) {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    if (error.code === "P2002") {
+      response.status(409).json({ error: { code: "DUPLICATE_VALUE", message: "Mã hoặc slug đã được sử dụng." } });
+      return;
+    }
+    if (error.code === "P2025") {
+      response.status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy bản ghi." } });
+      return;
+    }
+    if (error.code === "P2003" || error.code === "P2014") {
+      response.status(409).json({ error: { code: "RELATED_RECORD_CONFLICT", message: "Bản ghi đang được tham chiếu bởi dữ liệu khác." } });
+      return;
+    }
+  }
+  console.error("Admin catalog mutation failed:", error);
+  response.status(500).json({ error: { code: "INTERNAL_ERROR", message: "Không thể lưu thay đổi catalog." } });
+}
+
+adminCatalogRouter.get("/features", requireAdminRoles(...productManagers, ...pricingManagers), async (_request, response, next) => {
+  try {
+    const data = await prisma.feature.findMany({
+      select: featureSelect,
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }]
+    });
+    response.json({ data: data.map(({ dependencies, ...feature }) => ({
+      ...feature, dependencies: dependencies.map((entry) => entry.requiredFeature)
+    })) });
+  } catch (error) { next(error); }
+});
+
+adminCatalogRouter.post("/features", requireAdminRoles(...productManagers), async (request, response) => {
+  const code = text(request.body?.code, 64)?.toUpperCase();
+  const slug = text(request.body?.slug, 96)?.toLowerCase();
+  const name = text(request.body?.name, 120);
+  const category = text(request.body?.category, 64);
+  const description = optionalText(request.body?.description, 2000);
+  const version = request.body?.version === undefined ? "1.0.0" : text(request.body.version, 32);
+  const sortOrder = request.body?.sortOrder === undefined ? 0 : integer(request.body.sortOrder);
+  if (!code || !/^[A-Z][A-Z0-9_]*$/.test(code) || !slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
+    || !name || !category || description === null || !version || sortOrder === null) {
+    invalid(response, "Vui lòng kiểm tra mã, slug, tên, danh mục, mô tả, phiên bản và thứ tự.");
+    return;
+  }
+  try {
+    const data = await prisma.feature.create({
+      data: { code, slug, name, category, description: description ?? "", version, sortOrder, price: 0, status: CatalogStatus.DRAFT },
+      select: featureSelect
+    });
+    response.status(201).json({ data: { ...data, dependencies: [] } });
+  } catch (error) { handleWriteError(error, response); }
+});
+
+adminCatalogRouter.patch("/features/:id", requireAdminRoles(...productManagers), async (request, response) => {
+  const name = optionalText(request.body?.name, 120);
+  const description = optionalText(request.body?.description, 2000);
+  const category = optionalText(request.body?.category, 64);
+  const version = optionalText(request.body?.version, 32);
+  const sortOrder = request.body?.sortOrder === undefined ? undefined : integer(request.body.sortOrder);
+  const code = request.body?.code === undefined ? undefined : text(request.body.code, 64)?.toUpperCase();
+  const slug = request.body?.slug === undefined ? undefined : text(request.body.slug, 96)?.toLowerCase();
+  if (name === null || description === null || category === null || version === null || sortOrder === null
+    || code === null || (code !== undefined && !/^[A-Z][A-Z0-9_]*$/.test(code))
+    || slug === null || (slug !== undefined && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))) {
+    invalid(response, "Dữ liệu cập nhật không hợp lệ.");
+    return;
+  }
+  const data: Prisma.FeatureUpdateInput = {};
+  if (name !== undefined) data.name = name;
+  if (description !== undefined) data.description = description;
+  if (category !== undefined) data.category = category;
+  if (version !== undefined) data.version = version;
+  if (sortOrder !== undefined) data.sortOrder = sortOrder;
+  if (code !== undefined) data.code = code;
+  if (slug !== undefined) data.slug = slug;
+  if (Object.keys(data).length === 0) { invalid(response, "Không có trường nào được cập nhật."); return; }
+  try {
+    const updated = await prisma.feature.update({ where: { id: request.params.id }, data, select: featureSelect });
+    response.json({ data: { ...updated, dependencies: updated.dependencies.map((entry) => entry.requiredFeature) } });
+  } catch (error) { handleWriteError(error, response); }
+});
+
+adminCatalogRouter.patch("/features/:id/price", requireAdminRoles(...pricingManagers), async (request, response) => {
+  const price = integer(request.body?.price);
+  if (price === null) { invalid(response, "Giá phải là số nguyên không âm."); return; }
+  try {
+    const updated = await prisma.feature.update({
+      where: { id: request.params.id }, data: { price },
+      select: { id: true, code: true, name: true, price: true, currency: true, updatedAt: true }
+    });
+    response.json({ data: updated });
+  } catch (error) { handleWriteError(error, response); }
+});
+
+adminCatalogRouter.patch("/features/:id/status", requireAdminRoles(AccountRole.SUPER_ADMIN), async (request, response) => {
+  const status = request.body?.status;
+  if (!Object.values(CatalogStatus).includes(status)) {
+    invalid(response, "Trạng thái phải là DRAFT, PUBLISHED hoặc ARCHIVED.");
+    return;
+  }
+  try {
+    const updated = await prisma.feature.update({
+      where: { id: request.params.id }, data: { status },
+      select: { id: true, code: true, name: true, status: true, updatedAt: true }
+    });
+    response.json({ data: updated });
+  } catch (error) { handleWriteError(error, response); }
+});
+
+adminCatalogRouter.post("/features/:id/dependencies", requireAdminRoles(...productManagers), async (request, response) => {
+  const requiredFeatureId = text(request.body?.requiredFeatureId, 64);
+  const featureId = request.params.id;
+  if (!requiredFeatureId || requiredFeatureId === featureId) {
+    invalid(response, "Feature phụ thuộc không hợp lệ.");
+    return;
+  }
+  try {
+    const created = await prisma.$transaction(async (tx) => {
+      const [source, target, edges] = await Promise.all([
+        tx.feature.findUnique({ where: { id: featureId }, select: { id: true } }),
+        tx.feature.findUnique({ where: { id: requiredFeatureId }, select: { id: true } }),
+        tx.featureDependency.findMany({ select: { featureId: true, requiredFeatureId: true } })
+      ]);
+      if (!source || !target) throw Object.assign(new Error("FEATURE_NOT_FOUND"), { code: "FEATURE_NOT_FOUND" });
+      const graph = new Map<string, string[]>();
+      for (const edge of edges) graph.set(edge.featureId, [...(graph.get(edge.featureId) ?? []), edge.requiredFeatureId]);
+      const pending = [requiredFeatureId];
+      const visited = new Set<string>();
+      while (pending.length) {
+        const current = pending.pop()!;
+        if (current === featureId) throw Object.assign(new Error("DEPENDENCY_CYCLE"), { code: "DEPENDENCY_CYCLE" });
+        if (visited.has(current)) continue;
+        visited.add(current);
+        pending.push(...(graph.get(current) ?? []));
+      }
+      return tx.featureDependency.create({
+        data: { featureId, requiredFeatureId },
+        select: { id: true, featureId: true, requiredFeatureId: true }
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    response.status(201).json({ data: created });
+  } catch (error) {
+    if (error instanceof Error && error.message === "FEATURE_NOT_FOUND") {
+      response.status(404).json({ error: { code: "FEATURE_NOT_FOUND", message: "Không tìm thấy Feature." } });
+      return;
+    }
+    if (error instanceof Error && error.message === "DEPENDENCY_CYCLE") {
+      response.status(409).json({ error: { code: "DEPENDENCY_CYCLE", message: "Quan hệ này tạo vòng lặp phụ thuộc." } });
+      return;
+    }
+    handleWriteError(error, response);
+  }
+});
+
+adminCatalogRouter.delete("/features/:id/dependencies/:dependencyId", requireAdminRoles(...productManagers), async (request, response) => {
+  try {
+    const result = await prisma.featureDependency.deleteMany({
+      where: { id: request.params.dependencyId, featureId: request.params.id }
+    });
+    if (result.count === 0) {
+      response.status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy quan hệ phụ thuộc." } });
+      return;
+    }
+    response.status(204).end();
+  } catch (error) { handleWriteError(error, response); }
+});
