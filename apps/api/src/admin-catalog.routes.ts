@@ -426,14 +426,14 @@ adminCatalogRouter.post("/themes", requireAdminRoles(...productManagers), async 
   const version = request.body?.version === undefined ? "1.0.0" : text(request.body.version, 32);
   const sortOrder = request.body?.sortOrder === undefined ? 0 : integer(request.body.sortOrder);
   const projectTypes = request.body?.projectTypes;
-  const previewImage = request.body?.previewImage === undefined ? null : optionalText(request.body.previewImage, 2048);
+  const previewImage = request.body?.previewImage === undefined || request.body?.previewImage === null || request.body?.previewImage === "" ? null : optionalText(request.body.previewImage, 2048);
   const manifest = request.body?.manifest === undefined ? {} : request.body.manifest;
   if (!code || !/^[A-Z][A-Z0-9_]*$/.test(code) || !slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
     || !name || !category || description === null || !version || sortOrder === null
     || !Array.isArray(projectTypes) || projectTypes.length === 0 || projectTypes.length > 20
     || projectTypes.some((item) => typeof item !== "string" || !item.trim() || item.trim().length > 64)
     || new Set(projectTypes.map((item: string) => item.trim())).size !== projectTypes.length
-    || previewImage === undefined || previewImage === null && request.body?.previewImage !== undefined
+    || previewImage === undefined
     || typeof manifest !== "object" || manifest === null || Array.isArray(manifest)) {
     invalid(response, "Vui lòng kiểm tra thông tin Theme, loại dự án, ảnh preview và manifest JSON.");
     return;
