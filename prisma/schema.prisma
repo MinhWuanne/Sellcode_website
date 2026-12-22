@@ -1,11 +1,22 @@
-generator client { provider = "prisma-client-js" }
-datasource db { provider = "postgresql" url = env("DATABASE_URL") }
-enum AccountRole { CUSTOMER ADMIN }
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AccountRole {
+  CUSTOMER
+  ADMIN
+}
+
 model Account {
-  id String @id @default(cuid())
-  email String @unique
+  id           String      @id @default(cuid())
+  email        String      @unique
   passwordHash String
-  role AccountRole @default(CUSTOMER)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  role         AccountRole @default(CUSTOMER)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
 }
