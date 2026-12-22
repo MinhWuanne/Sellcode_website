@@ -9,11 +9,40 @@ Nền tảng xây dựng và phân phối source code đồ án theo mô hình *
 - `apps/api`: backend API.
 - `packages/shared-types`: hợp đồng dữ liệu dùng chung.
 - `packages/dependency-engine`: phân giải phụ thuộc chức năng.
-- `packages/pricing-engine`: tính giá và tối ưu bundle.
+- `packages/pricing-engine`: tính giá cơ bản và so sánh bundle.
 - `packages/theme-system`: cấu trúc và metadata giao diện.
 - `packages/ui-components`: component dùng chung.
-- `prisma`: schema và migration cơ sở dữ liệu.
-- `docs`: tài liệu kiến trúc, nghiệp vụ và bảo mật.
+- `prisma`: schema cơ sở dữ liệu.
+- `docs`: tài liệu kiến trúc, nghiệp vụ, bảo mật và roadmap.
+
+## Yêu cầu
+
+- Node.js 22+
+- npm 10+
+
+## Chạy local
+
+Tại thư mục gốc dự án:
+
+```powershell
+npm install
+Copy-Item .env.example .env
+npm run dev
+```
+
+Sau khi chạy:
+- Marketplace: http://localhost:5173
+- Admin scaffold: http://localhost:5174
+- API health: http://localhost:4000/api/health
+
+Có thể chạy riêng từng ứng dụng bằng `npm run dev:marketplace`, `npm run dev:admin` hoặc `npm run dev:api`.
+
+## Kiểm tra
+
+```powershell
+npm run typecheck
+npm run build
+```
 
 ## Nguyên tắc thiết kế
 
@@ -24,17 +53,10 @@ Nền tảng xây dựng và phân phối source code đồ án theo mô hình *
 5. Mọi quyền truy cập Admin phải được kiểm tra ở backend; không dựa vào việc ẩn URL hay giao diện.
 6. Không commit secrets, credentials hoặc dữ liệu khách hàng.
 
-## Trạng thái
+## Trạng thái hiện tại
 
-Đây là scaffold khởi tạo. Các luồng nghiệp vụ, schema và tích hợp thanh toán sẽ được triển khai theo từng giai đoạn, có kiểm thử trước khi phát hành.
+Đây là **scaffold khởi tạo**, chưa phải phiên bản thương mại hoàn chỉnh. Hai frontend đã có giao diện nền; API có health endpoint; dependency và pricing engine mới là phần lõi ban đầu. Đăng nhập, phân quyền Admin, dữ liệu nghiệp vụ, thanh toán, quản lý Theme/Feature và tạo gói source sẽ được triển khai ở các giai đoạn tiếp theo. Xem `docs/roadmap.md`.
 
-## Phát triển
+## Bảo mật
 
-Yêu cầu Node.js 22+ và npm 10+.
-
-```bash
-npm install
-npm run dev
-```
-
-Xem `docs/architecture/overview.md` và `docs/roadmap.md` để biết phạm vi hiện tại.
+Repository hiện có thể được xem công khai. Nếu cần bảo vệ source code, hãy chuyển repository sang **Private** trước khi đưa mã nguồn có giá trị hoặc cấu hình nội bộ lên đây. Không đưa secrets vào Git.
