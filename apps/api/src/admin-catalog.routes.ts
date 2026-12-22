@@ -22,6 +22,10 @@ adminCatalogRouter.use((_request, response, next) => {
   next();
 });
 
+function routeParam(value: string | string[] | undefined): string {
+  return Array.isArray(value) ? value[0] ?? "" : value ?? "";
+}
+
 function text(value: unknown, max: number): string | null {
   if (typeof value !== "string") return null;
   const normalized = value.trim();
@@ -119,7 +123,7 @@ adminCatalogRouter.patch("/features/:id", requireAdminRoles(...productManagers),
   if (slug !== undefined) data.slug = slug;
   if (Object.keys(data).length === 0) { invalid(response, "Không có trường nào được cập nhật."); return; }
   try {
-    const updated = await prisma.feature.update({ where: { id: request.params.id }, data, select: featureSelect });
+    const updated = await prisma.feature.update({ where: { id: routeParam(request.params.id) }, data, select: featureSelect });
     response.json({ data: { ...updated, dependencies: updated.dependencies.map((entry) => ({ ...entry.requiredFeature, dependencyId: entry.id })) } });
   } catch (error) { handleWriteError(error, response); }
 });
@@ -129,7 +133,7 @@ adminCatalogRouter.patch("/features/:id/price", requireAdminRoles(...pricingMana
   if (price === null) { invalid(response, "Giá phải là số nguyên không âm."); return; }
   try {
     const updated = await prisma.feature.update({
-      where: { id: request.params.id }, data: { price },
+      where: { id: routeParam(request.params.id) }, data: { price },
       select: { id: true, code: true, name: true, price: true, currency: true, updatedAt: true }
     });
     response.json({ data: updated });
@@ -145,7 +149,7 @@ adminCatalogRouter.patch("/features/:id/status", requireAdminRoles(AccountRole.S
   try {
     if (status !== CatalogStatus.PUBLISHED) {
       const references = await prisma.feature.findUnique({
-        where: { id: request.params.id },
+        where: { id: routeParam(request.params.id) },
         select: {
           requiredBy: { where: { feature: { status: CatalogStatus.PUBLISHED } }, select: { feature: { select: { name: true } } } },
           bundleItems: { where: { bundle: { status: CatalogStatus.PUBLISHED } }, select: { bundle: { select: { name: true } } } }
@@ -158,7 +162,7 @@ adminCatalogRouter.patch("/features/:id/status", requireAdminRoles(AccountRole.S
       }
     }
     const updated = await prisma.feature.update({
-      where: { id: request.params.id }, data: { status },
+      where: { id: routeParam(request.params.id) }, data: { status },
       select: { id: true, code: true, name: true, status: true, updatedAt: true }
     });
     response.json({ data: updated });
@@ -167,7 +171,7 @@ adminCatalogRouter.patch("/features/:id/status", requireAdminRoles(AccountRole.S
 
 adminCatalogRouter.post("/features/:id/dependencies", requireAdminRoles(...productManagers), async (request, response) => {
   const requiredFeatureId = text(request.body?.requiredFeatureId, 64);
-  const featureId = request.params.id;
+  const featureId = routeParam(request.params.id);
   if (!requiredFeatureId || requiredFeatureId === featureId) {
     invalid(response, "Feature phụ thuộc không hợp lệ.");
     return;
@@ -218,7 +222,7 @@ adminCatalogRouter.post("/features/:id/dependencies", requireAdminRoles(...produ
 adminCatalogRouter.delete("/features/:id/dependencies/:dependencyId", requireAdminRoles(...productManagers), async (request, response) => {
   try {
     const result = await prisma.featureDependency.deleteMany({
-      where: { id: request.params.dependencyId, featureId: request.params.id }
+      where: { id: routeParam(request.params.dependencyId), featureId: routeParam(request.params.id) }
     });
     if (result.count === 0) {
       response.status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy quan hệ phụ thuộc." } });
@@ -307,7 +311,7 @@ adminCatalogRouter.patch("/bundles/:id", requireAdminRoles(...productManagers), 
   if (slug !== undefined) data.slug = slug;
   if (!Object.keys(data).length) { invalid(response, "Không có trường nào được cập nhật."); return; }
   try {
-    const updated = await prisma.bundle.update({ where: { id: request.params.id }, data, select: bundleSelect });
+    const updated = await prisma.bundle.update({ where: { id: routeParam(request.params.id) }, data, select: bundleSelect });
     const { items, ...bundle } = updated;
     response.json({ data: { ...bundle, features: items.map((entry) => ({ ...entry.feature, bundleItemId: entry.id })) } });
   } catch (error) { handleWriteError(error, response); }
@@ -324,7 +328,7 @@ adminCatalogRouter.put("/bundles/:id/items", requireAdminRoles(...productManager
   try {
     const updated = await prisma.$transaction(async (tx) => {
       const [bundle, count] = await Promise.all([
-        tx.bundle.findUnique({ where: { id: request.params.id }, select: { id: true, status: true } }),
+        tx.bundle.findUnique({ where: { id: routeParam(request.params.id) }, select: { id: true, status: true } }),
         tx.feature.count({ where: { id: { in: featureIds } } })
       ]);
       if (!bundle) throw new Error("BUNDLE_NOT_FOUND");
@@ -368,7 +372,7 @@ adminCatalogRouter.patch("/bundles/:id/price", requireAdminRoles(...pricingManag
   if (price === null) { invalid(response, "Giá Bundle phải là số nguyên không âm."); return; }
   try {
     const updated = await prisma.bundle.update({
-      where: { id: request.params.id }, data: { price },
+      where: { id: routeParam(request.params.id) }, data: { price },
       select: { id: true, code: true, name: true, price: true, currency: true, updatedAt: true }
     });
     response.json({ data: updated });
@@ -384,7 +388,7 @@ adminCatalogRouter.patch("/bundles/:id/status", requireAdminRoles(AccountRole.SU
   try {
     if (status === CatalogStatus.PUBLISHED) {
       const bundle = await prisma.bundle.findUnique({
-        where: { id: request.params.id },
+        where: { id: routeParam(request.params.id) },
         select: { items: { select: { feature: { select: { status: true } } } } }
       });
       if (!bundle) { response.status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy Bundle." } }); return; }
@@ -394,7 +398,7 @@ adminCatalogRouter.patch("/bundles/:id/status", requireAdminRoles(AccountRole.SU
       }
     }
     const updated = await prisma.bundle.update({
-      where: { id: request.params.id }, data: { status },
+      where: { id: routeParam(request.params.id) }, data: { status },
       select: { id: true, code: true, name: true, status: true, updatedAt: true }
     });
     response.json({ data: updated });
@@ -494,7 +498,7 @@ adminCatalogRouter.patch("/themes/:id", requireAdminRoles(...productManagers), a
   if (manifest !== undefined) data.manifest = manifest as Prisma.InputJsonValue;
   if (!Object.keys(data).length) { invalid(response, "Không có trường nào được cập nhật."); return; }
   try {
-    const updated = await prisma.theme.update({ where: { id: request.params.id }, data, select: themeSelect });
+    const updated = await prisma.theme.update({ where: { id: routeParam(request.params.id) }, data, select: themeSelect });
     response.json({ data: updated });
   } catch (error) { handleWriteError(error, response); }
 });
@@ -504,7 +508,7 @@ adminCatalogRouter.patch("/themes/:id/price", requireAdminRoles(...pricingManage
   if (price === null) { invalid(response, "Giá Theme phải là số nguyên không âm."); return; }
   try {
     const updated = await prisma.theme.update({
-      where: { id: request.params.id }, data: { price },
+      where: { id: routeParam(request.params.id) }, data: { price },
       select: { id: true, code: true, name: true, price: true, currency: true, updatedAt: true }
     });
     response.json({ data: updated });
@@ -519,7 +523,7 @@ adminCatalogRouter.patch("/themes/:id/status", requireAdminRoles(AccountRole.SUP
   }
   try {
     if (status === CatalogStatus.PUBLISHED) {
-      const theme = await prisma.theme.findUnique({ where: { id: request.params.id }, select: { projectTypes: true, manifest: true } });
+      const theme = await prisma.theme.findUnique({ where: { id: routeParam(request.params.id) }, select: { projectTypes: true, manifest: true } });
       if (!theme) { response.status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy Theme." } }); return; }
       if (!theme.projectTypes.length || typeof theme.manifest !== "object" || theme.manifest === null || Array.isArray(theme.manifest)) {
         response.status(409).json({ error: { code: "THEME_NOT_READY", message: "Theme phải có loại dự án và manifest JSON hợp lệ trước khi công bố." } });
@@ -527,7 +531,7 @@ adminCatalogRouter.patch("/themes/:id/status", requireAdminRoles(AccountRole.SUP
       }
     }
     const updated = await prisma.theme.update({
-      where: { id: request.params.id }, data: { status },
+      where: { id: routeParam(request.params.id) }, data: { status },
       select: { id: true, code: true, name: true, status: true, updatedAt: true }
     });
     response.json({ data: updated });
