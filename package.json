@@ -2,8 +2,13 @@
   "name": "sellcode-studio",
   "version": "0.1.0",
   "private": true,
-  "workspaces": ["apps/*", "packages/*"],
-  "engines": { "node": ">=22.0.0" },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
     "dev": "concurrently -k -n API,MARKETPLACE,ADMIN -c auto \"npm:dev:api\" \"npm:dev:marketplace\" \"npm:dev:admin\"",
     "dev:marketplace": "npm --workspace @sellcode/marketplace run dev",
@@ -11,7 +16,9 @@
     "dev:api": "npm --workspace @sellcode/api run dev",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "tsx --test packages/dependency-engine/test/dependency-engine.test.ts packages/pricing-engine/test/pricing-engine.test.ts"
+    "test": "tsx --test packages/dependency-engine/test/dependency-engine.test.ts packages/pricing-engine/test/pricing-engine.test.ts",
+    "db:generate": "npm --workspace @sellcode/api run db:generate",
+    "db:migrate": "npm --workspace @sellcode/api run db:migrate"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",
