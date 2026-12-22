@@ -94,7 +94,7 @@ export function validateThemeManifest(value: unknown, projectTypes?: string[]): 
     || compatibility.projectTypes.some((item) => !isText(item, 64))) {
     errors.push("compatibility cần minThemeSystemVersion và projectTypes hợp lệ.");
   } else if (projectTypes && (projectTypes.length !== compatibility.projectTypes.length
-    || projectTypes.some((item) => !compatibility.projectTypes.includes(item)))) {
+    || projectTypes.some((item) => !(compatibility.projectTypes as string[]).includes(item)))) {
     errors.push("compatibility.projectTypes phải khớp với projectTypes của Theme.");
   }
   return { valid: errors.length === 0, errors };
