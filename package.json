@@ -5,7 +5,7 @@
   "workspaces": ["apps/*", "packages/*"],
   "engines": { "node": ">=22.0.0" },
   "scripts": {
-    "dev": "npm run dev:api",
+    "dev": "concurrently -k -n API,MARKETPLACE,ADMIN -c auto \"npm:dev:api\" \"npm:dev:marketplace\" \"npm:dev:admin\"",
     "dev:marketplace": "npm --workspace @sellcode/marketplace run dev",
     "dev:admin": "npm --workspace @sellcode/admin run dev",
     "dev:api": "npm --workspace @sellcode/api run dev",
@@ -13,6 +13,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present"
   },
   "devDependencies": {
+    "concurrently": "^9.2.1",
     "typescript": "^5.9.3",
     "tsx": "^4.20.6"
   }
