@@ -7,6 +7,7 @@ import express, { type ErrorRequestHandler } from "express";
 import helmet from "helmet";
 import { Prisma } from "@prisma/client";
 import { catalogRouter } from "./catalog.routes.js";
+import { adminAuthRouter } from "./admin-auth.routes.js";
 
 const app = express();
 const port = Number(process.env.PORT ?? 4000);
@@ -28,6 +29,7 @@ app.get("/api/health", (_request, response) => {
   response.json({ ok: true, service: "sellcode-api", environment: process.env.NODE_ENV ?? "development" });
 });
 app.use("/api/catalog", catalogRouter);
+app.use("/api/admin/auth", adminAuthRouter);
 
 const errorHandler: ErrorRequestHandler = (error, _request, response, _next) => {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
