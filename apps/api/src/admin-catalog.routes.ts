@@ -491,11 +491,12 @@ adminCatalogRouter.patch("/themes/:id", requireAdminRoles(...productManagers), a
     invalid(response, "Dữ liệu cập nhật Theme không hợp lệ.");
     return;
   }
-  if (manifest !== undefined) {
-    const current = await prisma.theme.findUnique({ where: { id: routeParam(request.params.id) }, select: { projectTypes: true } });
+  if (manifest !== undefined || projectTypes !== undefined) {
+    const current = await prisma.theme.findUnique({ where: { id: routeParam(request.params.id) }, select: { projectTypes: true, manifest: true } });
     if (!current) { response.status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy Theme." } }); return; }
     const targetProjectTypes = projectTypes === undefined ? current.projectTypes : projectTypes as string[];
-    const validation = validateThemeManifest(manifest, targetProjectTypes);
+    const targetManifest = manifest === undefined ? current.manifest : manifest;
+    const validation = validateThemeManifest(targetManifest, targetProjectTypes);
     if (!validation.valid) { invalid(response, "Theme Package chưa hợp lệ: " + validation.errors.join(" ")); return; }
   }
   const data: Prisma.ThemeUpdateInput = {};
