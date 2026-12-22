@@ -25,7 +25,7 @@ const themes = [
   { code: "MINIMAL_STORE", slug: "minimal-store", name: "Minimal Store", description: "Giao diện thương mại điện tử tối giản, tập trung sản phẩm.", category: "minimal", projectTypes: ["ecommerce", "fashion", "cosmetics"], price: 0, sortOrder: 10, manifest: { layout: "storefront", tokens: { radius: "12px", density: "comfortable" }, pages: ["home", "catalog", "product", "cart", "checkout"], responsive: true } },
   { code: "BOLD_COMMERCE", slug: "bold-commerce", name: "Bold Commerce", description: "Giao diện bán hàng nổi bật với banner và khối danh mục lớn.", category: "modern", projectTypes: ["ecommerce", "electronics", "fashion"], price: 150000, sortOrder: 20, manifest: { layout: "editorial-commerce", tokens: { radius: "8px", density: "comfortable" }, pages: ["home", "catalog", "product", "cart", "checkout"], responsive: true } },
   { code: "CREATIVE_PORTFOLIO", slug: "creative-portfolio", name: "Creative Portfolio", description: "Giao diện giới thiệu dự án và hồ sơ năng lực.", category: "portfolio", projectTypes: ["portfolio", "agency"], price: 100000, sortOrder: 30, manifest: { layout: "portfolio", tokens: { radius: "16px", density: "spacious" }, pages: ["home", "projects", "about", "contact"], responsive: true } }
-] as const;
+];
 
 async function main() {
   const published: CatalogStatus = "PUBLISHED";
