@@ -47,6 +47,6 @@ export function validateThemeManifest(value: unknown, projectTypes?: string[]): 
     || !Array.isArray(compatibility.projectTypes) || compatibility.projectTypes.length === 0
     || compatibility.projectTypes.some((item) => !isText(item, 64))) errors.push("compatibility không hợp lệ.");
   else if (projectTypes && (projectTypes.length !== compatibility.projectTypes.length
-    || projectTypes.some((item) => !compatibility.projectTypes.includes(item)))) errors.push("compatibility.projectTypes phải khớp với projectTypes của Theme.");
+    || projectTypes.some((item) => !(compatibility.projectTypes as string[]).includes(item)))) errors.push("compatibility.projectTypes phải khớp với projectTypes của Theme.");
   return { valid: errors.length === 0, errors };
 }
