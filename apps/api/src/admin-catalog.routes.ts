@@ -119,7 +119,7 @@ adminCatalogRouter.patch("/features/:id", requireAdminRoles(...productManagers),
   if (Object.keys(data).length === 0) { invalid(response, "Không có trường nào được cập nhật."); return; }
   try {
     const updated = await prisma.feature.update({ where: { id: request.params.id }, data, select: featureSelect });
-    response.json({ data: { ...updated, dependencies: updated.dependencies.map((entry) => ({ id: entry.id, ...entry.requiredFeature })) } });
+    response.json({ data: { ...updated, dependencies: updated.dependencies.map((entry) => ({ ...entry.requiredFeature, dependencyId: entry.id })) } });
   } catch (error) { handleWriteError(error, response); }
 });
 
