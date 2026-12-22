@@ -31,3 +31,20 @@ testCase("manifest project types must match Theme metadata", () => {
   const manifest = createDefaultThemeManifest(["portfolio"]);
   assert.equal(validateThemeManifest(manifest, ["ecommerce"]).valid, false);
 });
+
+testCase("Theme renderer maps design tokens to CSS variables", async () => {
+  const { createThemeCssVariables } = await import("../src/index.ts");
+  const manifest = createDefaultThemeManifest();
+  manifest.tokens.colors.primary = "#112233";
+  const variables = createThemeCssVariables(manifest);
+  assert.equal(variables["--theme-primary"], "#112233");
+  assert.equal(variables["--theme-font"], "Inter, sans-serif");
+  assert.equal(variables["--theme-radius-md"], "12px");
+});
+
+testCase("renderer falls back safely when a published manifest is invalid", async () => {
+  const { resolveThemeManifest } = await import("../src/index.ts");
+  const manifest = resolveThemeManifest({ schemaVersion: 999 }, ["fashion"]);
+  assert.equal(manifest.schemaVersion, 1);
+  assert.deepEqual(manifest.compatibility.projectTypes, ["fashion"]);
+});
