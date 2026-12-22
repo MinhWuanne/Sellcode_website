@@ -31,8 +31,10 @@ test("optimizes overlapping bundles instead of requiring one bundle to cover all
     { id: "BUNDLE-1", price: 100, includes: ["B1", "B2"] },
     { id: "BUNDLE-2", price: 250, includes: ["B2", "C"] }
   ]);
-  assert.equal(result.total, 220);
-  assert.deepEqual(result.selectedBundles, ["BUNDLE-1"]);
+  // BUNDLE-2 (250) plus retail B1 (120) is cheaper than
+  // BUNDLE-1 (100) plus retail C (300); B2 is never charged twice.
+  assert.equal(result.total, 370);
+  assert.deepEqual(result.selectedBundles, ["BUNDLE-2"]);
 });
 
 test("uses retail prices when no bundle is cheaper", () => {
