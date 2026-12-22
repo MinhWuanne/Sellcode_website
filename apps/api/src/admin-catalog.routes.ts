@@ -1,6 +1,6 @@
 import { Router, type Response } from "express";
 import { AccountRole, CatalogStatus, Prisma, PrismaClient } from "@prisma/client";
-import { requireAdmin, requireAdminRoles } from "./admin-auth.routes.js";
+import { requireAdmin, requireAdminMutation, requireAdminRoles } from "./admin-auth.routes.js";
 
 const prisma = new PrismaClient();
 export const adminCatalogRouter = Router();
@@ -16,6 +16,7 @@ const featureSelect = {
 } satisfies Prisma.FeatureSelect;
 
 adminCatalogRouter.use(requireAdmin);
+adminCatalogRouter.use(requireAdminMutation);
 adminCatalogRouter.use((_request, response, next) => {
   response.setHeader("Cache-Control", "no-store");
   next();
