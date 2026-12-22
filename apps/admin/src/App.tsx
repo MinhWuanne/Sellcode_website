@@ -182,7 +182,7 @@ export default function App() {
     setFeatureMessage("");
     try {
       const response = await fetch(`/api/admin/catalog/features/${featureId}/dependencies/${dependencyId}`, {
-        method: "DELETE", credentials: "same-origin"
+        method: "DELETE", credentials: "same-origin", headers: { "X-CSRF-Protection": "1" }
       });
       const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
       if (!response.ok) throw new Error(result.error?.message ?? "Không thể gỡ dependency.");
