@@ -3,14 +3,19 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider  = "postgresql"
   url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
 }
 
 enum AccountRole {
   CUSTOMER
-  ADMIN
+  SUPER_ADMIN
+  PRODUCT_MANAGER
+  PRICING_MANAGER
+  ORDER_MANAGER
+  SUPPORT
+  DEVELOPER
 }
 
 enum CatalogStatus {
@@ -20,12 +25,25 @@ enum CatalogStatus {
 }
 
 model Account {
-  id           String      @id @default(cuid())
-  email        String      @unique
+  id           String         @id @default(cuid())
+  email        String         @unique
   passwordHash String
-  role         AccountRole @default(CUSTOMER)
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  role         AccountRole    @default(CUSTOMER)
+  sessions     AdminSession[]
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+}
+
+model AdminSession {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  accountId String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, expiresAt])
+  @@index([expiresAt])
 }
 
 model Feature {
