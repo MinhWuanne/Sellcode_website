@@ -19,7 +19,7 @@ Bootstrap is intentionally one-shot: it refuses to overwrite an existing account
 - Sessions use 256-bit random bearer tokens. Only SHA-256 token digests are stored in PostgreSQL.
 - Session expiry is 8 hours; the browser cookie is HttpOnly, SameSite=Strict, scoped to `/api/admin`, and Secure in production.
 - Logout revokes the database session.
-- Mutating auth requests require an allow-listed Origin and `X-CSRF-Protection: 1`.
+- Every state-changing Admin request (login, logout, Feature, Bundle and Theme mutations) requires an allow-listed Origin and `X-CSRF-Protection: 1`. Read-only GET/HEAD requests do not require the CSRF header.
 - Login attempts are limited to 10 per IP per 15 minutes in this single API process.
 
 ## Roles
