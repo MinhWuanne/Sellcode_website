@@ -3,7 +3,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 type AdminUser = { id: string; email: string; role: string };
 type Feature = { id: string; code: string; name: string; description: string; category: string; price: number; version: string; status: "DRAFT" | "PUBLISHED" | "ARCHIVED"; dependencies: { id: string; dependencyId: string; code: string; name: string }[] };
 type Bundle = { id: string; code: string; name: string; slug: string; description: string; price: number; status: "DRAFT" | "PUBLISHED" | "ARCHIVED"; features: { id: string; code: string; name: string; price: number; status: string; bundleItemId: string }[] };
-type Theme = { id: string; code: string; name: string; description: string; category: string; projectTypes: string[]; price: number; version: string };
+type Theme = { id: string; code: string; slug: string; name: string; description: string; category: string; projectTypes: string[]; price: number; version: string; status: "DRAFT" | "PUBLISHED" | "ARCHIVED"; previewImage: string | null; manifest: Record<string, unknown> };
 type Catalog = { features: Feature[]; bundles: Bundle[]; themes: Theme[] };
 type Section = "overview" | "features" | "bundles" | "themes";
 const money = (value: number) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(value);
@@ -36,6 +36,9 @@ export default function App() {
   const [bundleFeatureSelections, setBundleFeatureSelections] = useState<Record<string, string[]>>({});
   const [bundleSaving, setBundleSaving] = useState(false);
   const [bundleMessage, setBundleMessage] = useState("");
+  const [themeForm, setThemeForm] = useState({ code: "", slug: "", name: "", category: "", projectTypes: "ecommerce", description: "", previewImage: "" });
+  const [themeSaving, setThemeSaving] = useState(false);
+  const [themeMessage, setThemeMessage] = useState("");
 
   async function loadMe() {
     setAuthLoading(true);
@@ -52,19 +55,22 @@ export default function App() {
     setLoading(true);
     setError("");
     try {
-      const [response, adminFeaturesResponse, adminBundlesResponse] = await Promise.all([
+      const [response, adminFeaturesResponse, adminBundlesResponse, adminThemesResponse] = await Promise.all([
         fetch("/api/catalog", { signal, credentials: "same-origin" }),
         fetch("/api/admin/catalog/features", { signal, credentials: "same-origin" }),
-        fetch("/api/admin/catalog/bundles", { signal, credentials: "same-origin" })
+        fetch("/api/admin/catalog/bundles", { signal, credentials: "same-origin" }),
+        fetch("/api/admin/catalog/themes", { signal, credentials: "same-origin" })
       ]);
-      if (response.status === 401 || adminFeaturesResponse.status === 401 || adminBundlesResponse.status === 401) { setUser(null); return; }
+      if ([response, adminFeaturesResponse, adminBundlesResponse, adminThemesResponse].some((item) => item.status === 401)) { setUser(null); return; }
       if (!response.ok) throw new Error(`Catalog API trả về HTTP ${response.status}`);
       if (!adminFeaturesResponse.ok) throw new Error(`Admin Feature API trả về HTTP ${adminFeaturesResponse.status}`);
       if (!adminBundlesResponse.ok) throw new Error(`Admin Bundle API trả về HTTP ${adminBundlesResponse.status}`);
+      if (!adminThemesResponse.ok) throw new Error(`Admin Theme API trả về HTTP ${adminThemesResponse.status}`);
       const result = await response.json() as { data: Catalog };
       const adminFeatures = await adminFeaturesResponse.json() as { data: Feature[] };
       const adminBundles = await adminBundlesResponse.json() as { data: Bundle[] };
-      setCatalog({ ...result.data, features: adminFeatures.data, bundles: adminBundles.data });
+      const adminThemes = await adminThemesResponse.json() as { data: Theme[] };
+      setCatalog({ ...result.data, features: adminFeatures.data, bundles: adminBundles.data, themes: adminThemes.data });
       setBundleFeatureSelections(Object.fromEntries(adminBundles.data.map((bundle) => [bundle.id, bundle.features.map((feature) => feature.id)])));
     } catch (reason) {
       if (reason instanceof Error && reason.name === "AbortError") return;
@@ -255,6 +261,61 @@ export default function App() {
     await loadCatalog();
   }
 
+  async function createTheme(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setThemeSaving(true);
+    setThemeMessage("");
+    try {
+      const response = await fetch("/api/admin/catalog/themes", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...themeForm,
+          projectTypes: themeForm.projectTypes.split(",").map((item) => item.trim()).filter(Boolean),
+          previewImage: themeForm.previewImage.trim() || null,
+          manifest: {}
+        })
+      });
+      const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
+      if (!response.ok) throw new Error(result.error?.message ?? "Không thể tạo Theme.");
+      setThemeForm({ code: "", slug: "", name: "", category: "", projectTypes: "ecommerce", description: "", previewImage: "" });
+      setThemeMessage("Đã tạo Theme ở trạng thái DRAFT.");
+      await loadCatalog();
+    } catch (reason) {
+      setThemeMessage(reason instanceof Error ? reason.message : "Tạo Theme thất bại.");
+    } finally { setThemeSaving(false); }
+  }
+
+  async function changeThemePrice(id: string, currentPrice: number) {
+    const raw = window.prompt("Nhập giá Theme mới (VND):", String(currentPrice));
+    if (raw === null) return;
+    const price = Number(raw);
+    if (!Number.isSafeInteger(price) || price < 0) { setThemeMessage("Giá phải là số nguyên không âm."); return; }
+    const response = await fetch(`/api/admin/catalog/themes/${id}/price`, {
+      method: "PATCH", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ price })
+    });
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
+      setThemeMessage(result.error?.message ?? "Không thể cập nhật giá Theme.");
+      return;
+    }
+    await loadCatalog();
+  }
+
+  async function changeThemeStatus(id: string, status: "PUBLISHED" | "ARCHIVED" | "DRAFT") {
+    const response = await fetch(`/api/admin/catalog/themes/${id}/status`, {
+      method: "PATCH", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status })
+    });
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
+      setThemeMessage(result.error?.message ?? "Không thể cập nhật trạng thái Theme.");
+      return;
+    }
+    await loadCatalog();
+  }
+
   async function logout() {
     setBusy(true);
     try {
@@ -352,7 +413,16 @@ export default function App() {
               {(user.role === "SUPER_ADMIN" || user.role === "PRODUCT_MANAGER") ? <><select className="bundle-feature-select" multiple value={bundleFeatureSelections[item.id] ?? item.features.map((feature) => feature.id)} onChange={(e) => setBundleFeatureSelections((current) => ({ ...current, [item.id]: Array.from(e.target.selectedOptions, (option) => option.value) }))}>{catalog.features.filter((feature) => feature.status !== "ARCHIVED").map((feature) => <option key={feature.id} value={feature.id}>{feature.name} ({feature.code})</option>)}</select><small>Giữ Ctrl để chọn nhiều Feature</small><button className="text-button" disabled={bundleSaving} onClick={() => void saveBundleItems(item.id)}>Lưu thành phần</button></> : item.features.map((feature) => feature.name).join(", ")}
             </td><td>{item.status}</td><td>{user.role === "SUPER_ADMIN" && item.status !== "PUBLISHED" && <button className="text-button" onClick={() => void changeBundleStatus(item.id, "PUBLISHED")}>Công bố</button>}{user.role === "SUPER_ADMIN" && item.status !== "ARCHIVED" && <button className="text-button" onClick={() => void changeBundleStatus(item.id, "ARCHIVED")}>Lưu trữ</button>}</td></tr>)}</tbody></table>{filteredBundles.length === 0 && <p className="empty">Không tìm thấy Bundle phù hợp.</p>}</div>
           </>}
-          {section === "themes" && <div className="table-wrap"><table><thead><tr><th>Theme</th><th>Danh mục</th><th>Loại dự án</th><th>Giá</th><th>Phiên bản</th></tr></thead><tbody>{filteredThemes.map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.code}</small></td><td>{item.category}</td><td>{item.projectTypes.join(", ")}</td><td>{money(item.price)}</td><td>{item.version}</td></tr>)}</tbody></table>{filteredThemes.length === 0 && <p className="empty">Không tìm thấy Theme phù hợp.</p>}</div>}
+          {section === "themes" && <>
+            {(user.role === "SUPER_ADMIN" || user.role === "PRODUCT_MANAGER") && <form className="data-panel theme-create" onSubmit={createTheme}>
+              <h3>Tạo Theme Package</h3>
+              <div className="table-toolbar"><input required maxLength={64} placeholder="Mã: MINIMAL_STORE" value={themeForm.code} onChange={(e) => setThemeForm({ ...themeForm, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "_") })} /><input required maxLength={96} placeholder="slug: minimal-store" value={themeForm.slug} onChange={(e) => setThemeForm({ ...themeForm, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") })} /><input required maxLength={120} placeholder="Tên Theme" value={themeForm.name} onChange={(e) => setThemeForm({ ...themeForm, name: e.target.value })} /><input required maxLength={64} placeholder="Danh mục: ecommerce" value={themeForm.category} onChange={(e) => setThemeForm({ ...themeForm, category: e.target.value })} /><input required maxLength={500} placeholder="Loại dự án, phân cách bằng dấu phẩy" value={themeForm.projectTypes} onChange={(e) => setThemeForm({ ...themeForm, projectTypes: e.target.value })} /><input maxLength={2048} placeholder="Preview image HTTPS (không bắt buộc)" value={themeForm.previewImage} onChange={(e) => setThemeForm({ ...themeForm, previewImage: e.target.value })} /></div>
+              <textarea maxLength={2000} placeholder="Mô tả Theme" value={themeForm.description} onChange={(e) => setThemeForm({ ...themeForm, description: e.target.value })} />
+              <button className="auth-submit" type="submit" disabled={themeSaving}>{themeSaving ? "Đang lưu..." : "Tạo Theme (DRAFT)"}</button>
+              {themeMessage && <p className="auth-description" role="status">{themeMessage}</p>}
+            </form>}
+            <div className="table-wrap"><table><thead><tr><th>Theme</th><th>Danh mục</th><th>Loại dự án</th><th>Giá</th><th>Phiên bản</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{filteredThemes.map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.code}</small><small>{item.slug}</small></td><td>{item.category}</td><td>{item.projectTypes.join(", ")}</td><td>{money(item.price)}{(user.role === "SUPER_ADMIN" || user.role === "PRICING_MANAGER") && <button className="text-button" onClick={() => void changeThemePrice(item.id, item.price)}>Sửa giá</button>}</td><td>{item.version}</td><td>{item.status}</td><td>{user.role === "SUPER_ADMIN" && item.status !== "PUBLISHED" && <button className="text-button" onClick={() => void changeThemeStatus(item.id, "PUBLISHED")}>Công bố</button>}{user.role === "SUPER_ADMIN" && item.status !== "ARCHIVED" && <button className="text-button" onClick={() => void changeThemeStatus(item.id, "ARCHIVED")}>Lưu trữ</button>}</td></tr>)}</tbody></table>{filteredThemes.length === 0 && <p className="empty">Không tìm thấy Theme phù hợp.</p>}</div>
+          </>}
         </>}
       </div>
     </section>
