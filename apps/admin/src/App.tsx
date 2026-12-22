@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 
 type AdminUser = { id: string; email: string; role: string };
 type Feature = { id: string; code: string; name: string; description: string; category: string; price: number; version: string; status: "DRAFT" | "PUBLISHED" | "ARCHIVED"; dependencies: { id: string; dependencyId: string; code: string; name: string }[] };
-type Bundle = { id: string; code: string; name: string; description: string; price: number; features: { id: string; code: string; name: string }[] };
+type Bundle = { id: string; code: string; name: string; slug: string; description: string; price: number; status: "DRAFT" | "PUBLISHED" | "ARCHIVED"; features: { id: string; code: string; name: string; price: number; status: string; bundleItemId: string }[] };
 type Theme = { id: string; code: string; name: string; description: string; category: string; projectTypes: string[]; price: number; version: string };
 type Catalog = { features: Feature[]; bundles: Bundle[]; themes: Theme[] };
 type Section = "overview" | "features" | "bundles" | "themes";
@@ -32,6 +32,10 @@ export default function App() {
   const [featureMessage, setFeatureMessage] = useState("");
   const [dependencyTargets, setDependencyTargets] = useState<Record<string, string>>({});
   const [dependencyBusy, setDependencyBusy] = useState<string | null>(null);
+  const [bundleForm, setBundleForm] = useState({ code: "", slug: "", name: "", description: "" });
+  const [bundleFeatureSelections, setBundleFeatureSelections] = useState<Record<string, string[]>>({});
+  const [bundleSaving, setBundleSaving] = useState(false);
+  const [bundleMessage, setBundleMessage] = useState("");
 
   async function loadMe() {
     setAuthLoading(true);
@@ -48,16 +52,20 @@ export default function App() {
     setLoading(true);
     setError("");
     try {
-      const [response, adminFeaturesResponse] = await Promise.all([
+      const [response, adminFeaturesResponse, adminBundlesResponse] = await Promise.all([
         fetch("/api/catalog", { signal, credentials: "same-origin" }),
-        fetch("/api/admin/catalog/features", { signal, credentials: "same-origin" })
+        fetch("/api/admin/catalog/features", { signal, credentials: "same-origin" }),
+        fetch("/api/admin/catalog/bundles", { signal, credentials: "same-origin" })
       ]);
-      if (response.status === 401 || adminFeaturesResponse.status === 401) { setUser(null); return; }
+      if (response.status === 401 || adminFeaturesResponse.status === 401 || adminBundlesResponse.status === 401) { setUser(null); return; }
       if (!response.ok) throw new Error(`Catalog API trả về HTTP ${response.status}`);
-      if (!adminFeaturesResponse.ok) throw new Error(`Admin Catalog API trả về HTTP ${adminFeaturesResponse.status}`);
+      if (!adminFeaturesResponse.ok) throw new Error(`Admin Feature API trả về HTTP ${adminFeaturesResponse.status}`);
+      if (!adminBundlesResponse.ok) throw new Error(`Admin Bundle API trả về HTTP ${adminBundlesResponse.status}`);
       const result = await response.json() as { data: Catalog };
       const adminFeatures = await adminFeaturesResponse.json() as { data: Feature[] };
-      setCatalog({ ...result.data, features: adminFeatures.data });
+      const adminBundles = await adminBundlesResponse.json() as { data: Bundle[] };
+      setCatalog({ ...result.data, features: adminFeatures.data, bundles: adminBundles.data });
+      setBundleFeatureSelections(Object.fromEntries(adminBundles.data.map((bundle) => [bundle.id, bundle.features.map((feature) => feature.id)])));
     } catch (reason) {
       if (reason instanceof Error && reason.name === "AbortError") return;
       setError(reason instanceof Error ? reason.message : "Không thể tải dữ liệu catalog.");
@@ -179,6 +187,74 @@ export default function App() {
     } finally { setDependencyBusy(null); }
   }
 
+  async function createBundle(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBundleSaving(true);
+    setBundleMessage("");
+    try {
+      const response = await fetch("/api/admin/catalog/bundles", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...bundleForm, featureIds: [] })
+      });
+      const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
+      if (!response.ok) throw new Error(result.error?.message ?? "Không thể tạo Bundle.");
+      setBundleForm({ code: "", slug: "", name: "", description: "" });
+      setBundleMessage("Đã tạo Bundle ở trạng thái DRAFT. Hãy thêm Feature vào gói.");
+      await loadCatalog();
+    } catch (reason) {
+      setBundleMessage(reason instanceof Error ? reason.message : "Tạo Bundle thất bại.");
+    } finally { setBundleSaving(false); }
+  }
+
+  async function saveBundleItems(bundleId: string) {
+    setBundleSaving(true);
+    setBundleMessage("");
+    try {
+      const response = await fetch(`/api/admin/catalog/bundles/${bundleId}/items`, {
+        method: "PUT", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ featureIds: bundleFeatureSelections[bundleId] ?? [] })
+      });
+      const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
+      if (!response.ok) throw new Error(result.error?.message ?? "Không thể cập nhật thành phần Bundle.");
+      setBundleMessage("Đã cập nhật các Feature trong Bundle.");
+      await loadCatalog();
+    } catch (reason) {
+      setBundleMessage(reason instanceof Error ? reason.message : "Cập nhật Bundle thất bại.");
+    } finally { setBundleSaving(false); }
+  }
+
+  async function changeBundlePrice(id: string, currentPrice: number) {
+    const raw = window.prompt("Nhập giá Bundle mới (VND):", String(currentPrice));
+    if (raw === null) return;
+    const price = Number(raw);
+    if (!Number.isSafeInteger(price) || price < 0) { setBundleMessage("Giá phải là số nguyên không âm."); return; }
+    const response = await fetch(`/api/admin/catalog/bundles/${id}/price`, {
+      method: "PATCH", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ price })
+    });
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
+      setBundleMessage(result.error?.message ?? "Không thể cập nhật giá Bundle.");
+      return;
+    }
+    await loadCatalog();
+  }
+
+  async function changeBundleStatus(id: string, status: "PUBLISHED" | "ARCHIVED" | "DRAFT") {
+    const response = await fetch(`/api/admin/catalog/bundles/${id}/status`, {
+      method: "PATCH", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status })
+    });
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
+      setBundleMessage(result.error?.message ?? "Không thể cập nhật trạng thái Bundle.");
+      return;
+    }
+    await loadCatalog();
+  }
+
   async function logout() {
     setBusy(true);
     try {
@@ -264,7 +340,18 @@ export default function App() {
               {user.role === "SUPER_ADMIN" && item.status !== "ARCHIVED" && <button className="text-button" onClick={() => void changeFeatureStatus(item.id, "ARCHIVED")}>Lưu trữ</button>}
             </td></tr>)}</tbody></table>{filteredFeatures.length === 0 && <p className="empty">Không tìm thấy chức năng phù hợp.</p>}</div>
           </>}
-          {section === "bundles" && <div className="table-wrap"><table><thead><tr><th>Bundle</th><th>Giá</th><th>Chức năng bao gồm</th></tr></thead><tbody>{filteredBundles.map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.code}</small></td><td>{money(item.price)}</td><td>{item.features.map((feature) => feature.name).join(", ")}</td></tr>)}</tbody></table>{filteredBundles.length === 0 && <p className="empty">Không tìm thấy Bundle phù hợp.</p>}</div>}
+          {section === "bundles" && <>
+            {(user.role === "SUPER_ADMIN" || user.role === "PRODUCT_MANAGER") && <form className="data-panel bundle-create" onSubmit={createBundle}>
+              <h3>Tạo Bundle mới</h3>
+              <div className="table-toolbar"><input required maxLength={64} placeholder="Mã: STARTER_COMMERCE" value={bundleForm.code} onChange={(e) => setBundleForm({ ...bundleForm, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "_") })} /><input required maxLength={96} placeholder="slug: starter-commerce" value={bundleForm.slug} onChange={(e) => setBundleForm({ ...bundleForm, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") })} /><input required maxLength={120} placeholder="Tên Bundle" value={bundleForm.name} onChange={(e) => setBundleForm({ ...bundleForm, name: e.target.value })} /></div>
+              <textarea maxLength={2000} placeholder="Mô tả Bundle" value={bundleForm.description} onChange={(e) => setBundleForm({ ...bundleForm, description: e.target.value })} />
+              <button className="auth-submit" type="submit" disabled={bundleSaving}>{bundleSaving ? "Đang lưu..." : "Tạo Bundle (DRAFT)"}</button>
+              {bundleMessage && <p className="auth-description" role="status">{bundleMessage}</p>}
+            </form>}
+            <div className="table-wrap"><table><thead><tr><th>Bundle</th><th>Giá</th><th>Thành phần Feature</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{filteredBundles.map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.code}</small><small>{item.slug}</small></td><td>{money(item.price)}{(user.role === "SUPER_ADMIN" || user.role === "PRICING_MANAGER") && <button className="text-button" onClick={() => void changeBundlePrice(item.id, item.price)}>Sửa giá</button>}</td><td>
+              {(user.role === "SUPER_ADMIN" || user.role === "PRODUCT_MANAGER") ? <><select className="bundle-feature-select" multiple value={bundleFeatureSelections[item.id] ?? item.features.map((feature) => feature.id)} onChange={(e) => setBundleFeatureSelections((current) => ({ ...current, [item.id]: Array.from(e.target.selectedOptions, (option) => option.value) }))}>{catalog.features.filter((feature) => feature.status !== "ARCHIVED").map((feature) => <option key={feature.id} value={feature.id}>{feature.name} ({feature.code})</option>)}</select><small>Giữ Ctrl để chọn nhiều Feature</small><button className="text-button" disabled={bundleSaving} onClick={() => void saveBundleItems(item.id)}>Lưu thành phần</button></> : item.features.map((feature) => feature.name).join(", ")}
+            </td><td>{item.status}</td><td>{user.role === "SUPER_ADMIN" && item.status !== "PUBLISHED" && <button className="text-button" onClick={() => void changeBundleStatus(item.id, "PUBLISHED")}>Công bố</button>}{user.role === "SUPER_ADMIN" && item.status !== "ARCHIVED" && <button className="text-button" onClick={() => void changeBundleStatus(item.id, "ARCHIVED")}>Lưu trữ</button>}</td></tr>)}</tbody></table>{filteredBundles.length === 0 && <p className="empty">Không tìm thấy Bundle phù hợp.</p>}</div>
+          </>}
           {section === "themes" && <div className="table-wrap"><table><thead><tr><th>Theme</th><th>Danh mục</th><th>Loại dự án</th><th>Giá</th><th>Phiên bản</th></tr></thead><tbody>{filteredThemes.map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.code}</small></td><td>{item.category}</td><td>{item.projectTypes.join(", ")}</td><td>{money(item.price)}</td><td>{item.version}</td></tr>)}</tbody></table>{filteredThemes.length === 0 && <p className="empty">Không tìm thấy Theme phù hợp.</p>}</div>}
         </>}
       </div>
