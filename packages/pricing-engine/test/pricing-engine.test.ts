@@ -35,6 +35,13 @@ test("optimizes overlapping bundles instead of requiring one bundle to cover all
   assert.deepEqual(result.selectedBundles, ["BUNDLE-1"]);
 });
 
+test("uses retail prices when no bundle is cheaper", () => {
+  const result = calculatePrice(["B1", "B2"], [], items);
+  assert.equal(result.total, 240);
+  assert.equal(result.savings, 0);
+  assert.deepEqual(result.selectedBundles, []);
+});
+
 test("returns zero when all requested features are already owned", () => {
   const result = calculatePrice(["B1"], ["B1"], items);
   assert.equal(result.total, 0);
