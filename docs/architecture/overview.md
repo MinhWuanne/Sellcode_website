@@ -18,3 +18,19 @@ The UI distinguishes `off`, `selected` and `required`. Ownership is separate: be
 
 ## Security
 Admin authorization is enforced by API middleware and resource-level policy checks. The Admin frontend is not a security boundary. Never ship secrets in Vite variables or client bundles.
+
+
+## Current Studio Builder prototype
+
+The Marketplace currently contains a deliberately small in-memory catalog to exercise the selection flow.
+The dependency engine supports mandatory AND-dependencies and returns `selected` versus `required`
+states. Removing a selected root recalculates the closure, so a shared dependency remains enabled
+while at least one selected feature still requires it.
+
+The pricing engine compares retail purchases with combinations of overlapping bundles. It excludes
+already-owned requested items before optimization and supports up to 18 distinct unowned items per
+calculation. The current UI passes no owned entitlements and uses demonstration prices; it is not
+yet connected to persistent API catalog data, checkout, or license issuance.
+
+OR-dependencies, conflicts, version constraints, persistent catalog administration, authentication,
+and database-backed ownership remain future work.
