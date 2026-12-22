@@ -18,7 +18,8 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "tsx --test packages/dependency-engine/test/dependency-engine.test.ts packages/pricing-engine/test/pricing-engine.test.ts",
     "db:generate": "npm --workspace @sellcode/api run db:generate",
-    "db:migrate": "npm --workspace @sellcode/api run db:migrate"
+    "db:migrate": "npm --workspace @sellcode/api run db:migrate",
+    "db:seed": "npm --workspace @sellcode/api run db:seed"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",
