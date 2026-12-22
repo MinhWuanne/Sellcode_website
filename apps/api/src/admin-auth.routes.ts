@@ -84,7 +84,10 @@ async function loadAdmin(request: AuthenticatedRequest) {
   return session.account;
 }
 
-export const requireAdminMutation: RequestHandler = requireSameOrigin;
+export const requireAdminMutation: RequestHandler = (request, response, next) => {
+  if (["GET", "HEAD", "OPTIONS"].includes(request.method)) { next(); return; }
+  requireSameOrigin(request, response, next);
+};
 
 export const requireAdmin: RequestHandler = async (request, response, next) => {
   try {
