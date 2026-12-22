@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 
+type AdminUser = { id: string; email: string; role: string };
 type Feature = { id: string; code: string; name: string; description: string; category: string; price: number; version: string; dependencies: { id: string; code: string; name: string }[] };
 type Bundle = { id: string; code: string; name: string; description: string; price: number; features: { id: string; code: string; name: string }[] };
 type Theme = { id: string; code: string; name: string; description: string; category: string; projectTypes: string[]; price: number; version: string };
 type Catalog = { features: Feature[]; bundles: Bundle[]; themes: Theme[] };
 type Section = "overview" | "features" | "bundles" | "themes";
 const money = (value: number) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(value);
+const roleNames: Record<string, string> = { SUPER_ADMIN: "Super Admin", PRODUCT_MANAGER: "Product Manager", PRICING_MANAGER: "Pricing Manager", ORDER_MANAGER: "Order Manager", SUPPORT: "Support", DEVELOPER: "Developer" };
 const nav: { id: Section; label: string; hint: string }[] = [
   { id: "overview", label: "Tổng quan", hint: "Tình hình catalog" },
   { id: "features", label: "Feature Manager", hint: "Kho chức năng" },
@@ -14,43 +16,99 @@ const nav: { id: Section; label: string; hint: string }[] = [
 ];
 
 export default function App() {
+  const [user, setUser] = useState<AdminUser | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authError, setAuthError] = useState("");
+  const [busy, setBusy] = useState(false);
   const [catalog, setCatalog] = useState<Catalog>({ features: [], bundles: [], themes: [] });
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [section, setSection] = useState<Section>("overview");
   const [query, setQuery] = useState("");
+
+  async function loadMe() {
+    setAuthLoading(true);
+    try {
+      const response = await fetch("/api/admin/auth/me", { credentials: "same-origin" });
+      if (!response.ok) { setUser(null); return; }
+      const result = await response.json() as { data: AdminUser };
+      setUser(result.data);
+    } catch { setUser(null); }
+    finally { setAuthLoading(false); }
+  }
 
   async function loadCatalog(signal?: AbortSignal) {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/catalog", { signal });
+      const response = await fetch("/api/catalog", { signal, credentials: "same-origin" });
+      if (response.status === 401) { setUser(null); return; }
       if (!response.ok) throw new Error(`Catalog API trả về HTTP ${response.status}`);
       const result = await response.json() as { data: Catalog };
       setCatalog(result.data);
     } catch (reason) {
       if (reason instanceof Error && reason.name === "AbortError") return;
       setError(reason instanceof Error ? reason.message : "Không thể tải dữ liệu catalog.");
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   }
 
+  useEffect(() => { void loadMe(); }, []);
   useEffect(() => {
+    if (!user) return;
     const controller = new AbortController();
     void loadCatalog(controller.signal);
     return () => controller.abort();
-  }, []);
+  }, [user?.id]);
 
-  const filteredFeatures = useMemo(() => catalog.features.filter((item) =>
-    [item.name, item.code, item.category].join(" ").toLowerCase().includes(query.toLowerCase())
-  ), [catalog.features, query]);
-  const filteredBundles = useMemo(() => catalog.bundles.filter((item) =>
-    [item.name, item.code].join(" ").toLowerCase().includes(query.toLowerCase())
-  ), [catalog.bundles, query]);
-  const filteredThemes = useMemo(() => catalog.themes.filter((item) =>
-    [item.name, item.code, item.category, ...item.projectTypes].join(" ").toLowerCase().includes(query.toLowerCase())
-  ), [catalog.themes, query]);
+  async function login(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setAuthError("");
+    try {
+      const response = await fetch("/api/admin/auth/login", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "X-CSRF-Protection": "1" },
+        body: JSON.stringify({ email, password })
+      });
+      const result = await response.json() as { data?: AdminUser; error?: { message?: string } };
+      if (!response.ok || !result.data) throw new Error(result.error?.message ?? "Không thể đăng nhập.");
+      setUser(result.data);
+      setPassword("");
+    } catch (reason) {
+      setAuthError(reason instanceof Error ? reason.message : "Đăng nhập thất bại.");
+    } finally { setBusy(false); }
+  }
+
+  async function logout() {
+    setBusy(true);
+    try {
+      await fetch("/api/admin/auth/logout", {
+        method: "POST", credentials: "same-origin",
+        headers: { "X-CSRF-Protection": "1" }
+      });
+    } finally {
+      setUser(null);
+      setCatalog({ features: [], bundles: [], themes: [] });
+      setBusy(false);
+    }
+  }
+
+  const filteredFeatures = useMemo(() => catalog.features.filter((item) => [item.name, item.code, item.category].join(" ").toLowerCase().includes(query.toLowerCase())), [catalog.features, query]);
+  const filteredBundles = useMemo(() => catalog.bundles.filter((item) => [item.name, item.code].join(" ").toLowerCase().includes(query.toLowerCase())), [catalog.bundles, query]);
+  const filteredThemes = useMemo(() => catalog.themes.filter((item) => [item.name, item.code, item.category, ...item.projectTypes].join(" ").toLowerCase().includes(query.toLowerCase())), [catalog.themes, query]);
+
+  if (authLoading) return <main className="auth-screen"><div className="auth-card"><p className="eyebrow">SELLCODE CONTROL CENTER</p><h1>Đang xác thực phiên...</h1></div></main>;
+  if (!user) return <main className="auth-screen"><form className="auth-card" onSubmit={login}>
+    <a className="admin-brand auth-brand" href="/">sellcode<span>.</span><small>CONTROL CENTER</small></a>
+    <p className="eyebrow">SECURE ADMIN ACCESS</p><h1>Đăng nhập quản trị</h1>
+    <p className="auth-description">Sử dụng tài khoản quản trị được cấp. Hệ thống không hỗ trợ tự đăng ký Admin.</p>
+    <label>Email quản trị<input type="email" autoComplete="username" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+    <label>Mật khẩu<input type="password" autoComplete="current-password" required maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+    {authError && <p className="auth-error" role="alert">{authError}</p>}
+    <button className="auth-submit" type="submit" disabled={busy}>{busy ? "Đang xác thực..." : "Đăng nhập"}</button>
+  </form></main>;
 
   return <main className="admin-shell">
     <aside className="sidebar">
@@ -60,15 +118,15 @@ export default function App() {
       <p className="nav-label">PLATFORM</p>
       <div className="nav-disabled">Orders & Licenses <small>Chưa triển khai</small></div>
       <div className="nav-disabled">Users & Projects <small>Chưa triển khai</small></div>
-      <div className="sidebar-foot">Internal console<br /><span>Development · Read-only catalog</span></div>
+      <div className="sidebar-foot">Authenticated session<br /><span>{roleNames[user.role] ?? user.role}</span></div>
     </aside>
     <section className="admin-main">
-      <header className="admin-top"><div><span className="crumb">SELLCODE STUDIO /</span> {section.toUpperCase()}</div><div className="top-actions"><span className="env">DEVELOPMENT</span><button className="refresh" onClick={() => void loadCatalog()}>↻ Làm mới</button></div></header>
+      <header className="admin-top"><div><span className="crumb">SELLCODE STUDIO /</span> {section.toUpperCase()}</div><div className="top-actions"><span className="env">{roleNames[user.role] ?? user.role}</span><button className="refresh" onClick={() => void loadCatalog()}>↻ Làm mới</button><button className="refresh" disabled={busy} onClick={() => void logout()}>Đăng xuất</button></div></header>
       <div className="admin-content">
         <p className="eyebrow">CONTROL CENTER / CATALOG</p>
         <h1>{section === "overview" ? "Quản trị nền tảng" : nav.find((item) => item.id === section)?.label}</h1>
         <p className="sub">{section === "overview" ? "Theo dõi dữ liệu catalog đang được Marketplace sử dụng." : nav.find((item) => item.id === section)?.hint}</p>
-        <div className="notice"><strong>Chế độ quản trị chỉ đọc</strong><span>Admin hiện kết nối dữ liệu thật từ Neon. Các thao tác tạo/sửa/xóa sẽ chỉ được mở sau khi hoàn thiện đăng nhập Admin, RBAC và kiểm tra quyền ở API.</span></div>
+        <div className="notice"><strong>Chế độ quản trị chỉ đọc</strong><span>Đăng nhập và phiên Admin đã được bảo vệ ở API. Các thao tác ghi catalog vẫn khóa cho đến khi từng module có permission policy và kiểm tra quyền phía máy chủ.</span></div>
         {error && <div className="error-panel"><strong>Không thể tải catalog</strong><p>{error}</p><button onClick={() => void loadCatalog()}>Thử lại</button></div>}
         {loading && <p className="loading-line">Đang đồng bộ dữ liệu từ Catalog API...</p>}
         {!loading && !error && section === "overview" && <>
