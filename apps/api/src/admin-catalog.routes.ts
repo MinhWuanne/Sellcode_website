@@ -1,4 +1,4 @@
-import { Router, type Request, type Response } from "express";
+import { Router, type Response } from "express";
 import { AccountRole, CatalogStatus, Prisma, PrismaClient } from "@prisma/client";
 import { requireAdmin, requireAdminRoles } from "./admin-auth.routes.js";
 
@@ -50,7 +50,7 @@ function handleWriteError(error: unknown, response: Response) {
       response.status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy bản ghi." } });
       return;
     }
-    if (error.code === "P2003" || error.code === "P2014") {
+    if (error.code === "P2003" || error.code === "P2014" || error.code === "P2034") {
       response.status(409).json({ error: { code: "RELATED_RECORD_CONFLICT", message: "Bản ghi đang được tham chiếu bởi dữ liệu khác." } });
       return;
     }
@@ -99,8 +99,8 @@ adminCatalogRouter.patch("/features/:id", requireAdminRoles(...productManagers),
   const category = optionalText(request.body?.category, 64);
   const version = optionalText(request.body?.version, 32);
   const sortOrder = request.body?.sortOrder === undefined ? undefined : integer(request.body.sortOrder);
-  const code = request.body?.code === undefined ? undefined : text(request.body.code, 64)?.toUpperCase();
-  const slug = request.body?.slug === undefined ? undefined : text(request.body.slug, 96)?.toLowerCase();
+  const code = request.body?.code === undefined ? undefined : (text(request.body.code, 64)?.toUpperCase() ?? null);
+  const slug = request.body?.slug === undefined ? undefined : (text(request.body.slug, 96)?.toLowerCase() ?? null);
   if (name === null || description === null || category === null || version === null || sortOrder === null
     || code === null || (code !== undefined && !/^[A-Z][A-Z0-9_]*$/.test(code))
     || slug === null || (slug !== undefined && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))) {
