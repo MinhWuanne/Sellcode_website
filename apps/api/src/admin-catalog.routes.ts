@@ -7,6 +7,7 @@ export const adminCatalogRouter = Router();
 
 const productManagers = [AccountRole.SUPER_ADMIN, AccountRole.PRODUCT_MANAGER];
 const pricingManagers = [AccountRole.SUPER_ADMIN, AccountRole.PRICING_MANAGER];
+const allAdminRoles = [...productManagers, ...pricingManagers, AccountRole.SUPPORT, AccountRole.DEVELOPER];
 const featureSelect = {
   id: true, code: true, slug: true, name: true, description: true, category: true,
   price: true, currency: true, status: true, version: true, sortOrder: true,
@@ -59,7 +60,7 @@ function handleWriteError(error: unknown, response: Response) {
   response.status(500).json({ error: { code: "INTERNAL_ERROR", message: "Không thể lưu thay đổi catalog." } });
 }
 
-adminCatalogRouter.get("/features", requireAdminRoles(...productManagers, ...pricingManagers), async (_request, response, next) => {
+adminCatalogRouter.get("/features", requireAdminRoles(...allAdminRoles), async (_request, response, next) => {
   try {
     const data = await prisma.feature.findMany({
       select: featureSelect,
