@@ -151,7 +151,7 @@ export default function ThemeStudio({ theme, onClose, onSaved }: Props) {
         </>}
       </div>
       <aside className="studio-preview">
-        <span className="studio-preview-label">LIVE STYLE PREVIEW</span>
+        <span className="studio-preview-label">STYLE PREVIEW</span>
         <div className="preview-store" style={{ background: manifest.tokens.colors.background, color: manifest.tokens.colors.text, fontFamily: manifest.tokens.typography.fontFamily, borderRadius: manifest.tokens.radius.medium }}>
           <div className="preview-nav" style={{ borderColor: manifest.tokens.colors.muted + "33" }}><strong style={{ color: manifest.tokens.colors.primary }}>YOUR STORE</strong><span>Shop&nbsp;&nbsp; About&nbsp;&nbsp; Contact</span></div>
           <div className="preview-hero"><small style={{ color: manifest.tokens.colors.muted }}>NEW COLLECTION</small><h4 style={{ color: manifest.tokens.colors.text }}>Designed around your brand.</h4><p style={{ color: manifest.tokens.colors.muted }}>A storefront experience shaped by your visual identity.</p><button type="button" style={{ background: manifest.tokens.colors.primary, borderRadius: manifest.tokens.radius.small }}>Explore collection</button></div>
