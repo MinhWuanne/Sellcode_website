@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
 type AdminUser = { id: string; email: string; role: string };
-type Feature = { id: string; code: string; name: string; description: string; category: string; price: number; version: string; dependencies: { id: string; code: string; name: string }[] };
+type Feature = { id: string; code: string; name: string; description: string; category: string; price: number; version: string; status: "DRAFT" | "PUBLISHED" | "ARCHIVED"; dependencies: { id: string; code: string; name: string }[] };
 type Bundle = { id: string; code: string; name: string; description: string; price: number; features: { id: string; code: string; name: string }[] };
 type Theme = { id: string; code: string; name: string; description: string; category: string; projectTypes: string[]; price: number; version: string };
 type Catalog = { features: Feature[]; bundles: Bundle[]; themes: Theme[] };
@@ -27,6 +27,9 @@ export default function App() {
   const [error, setError] = useState("");
   const [section, setSection] = useState<Section>("overview");
   const [query, setQuery] = useState("");
+  const [featureForm, setFeatureForm] = useState({ code: "", slug: "", name: "", category: "", description: "", version: "1.0.0" });
+  const [featureSaving, setFeatureSaving] = useState(false);
+  const [featureMessage, setFeatureMessage] = useState("");
 
   async function loadMe() {
     setAuthLoading(true);
@@ -43,11 +46,16 @@ export default function App() {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/catalog", { signal, credentials: "same-origin" });
-      if (response.status === 401) { setUser(null); return; }
+      const [response, adminFeaturesResponse] = await Promise.all([
+        fetch("/api/catalog", { signal, credentials: "same-origin" }),
+        fetch("/api/admin/catalog/features", { signal, credentials: "same-origin" })
+      ]);
+      if (response.status === 401 || adminFeaturesResponse.status === 401) { setUser(null); return; }
       if (!response.ok) throw new Error(`Catalog API trả về HTTP ${response.status}`);
+      if (!adminFeaturesResponse.ok) throw new Error(`Admin Catalog API trả về HTTP ${adminFeaturesResponse.status}`);
       const result = await response.json() as { data: Catalog };
-      setCatalog(result.data);
+      const adminFeatures = await adminFeaturesResponse.json() as { data: Feature[] };
+      setCatalog({ ...result.data, features: adminFeatures.data });
     } catch (reason) {
       if (reason instanceof Error && reason.name === "AbortError") return;
       setError(reason instanceof Error ? reason.message : "Không thể tải dữ liệu catalog.");
@@ -79,6 +87,56 @@ export default function App() {
     } catch (reason) {
       setAuthError(reason instanceof Error ? reason.message : "Đăng nhập thất bại.");
     } finally { setBusy(false); }
+  }
+
+  async function createFeature(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFeatureSaving(true);
+    setFeatureMessage("");
+    try {
+      const response = await fetch("/api/admin/catalog/features", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(featureForm)
+      });
+      const result = await response.json() as { error?: { message?: string } };
+      if (!response.ok) throw new Error(result.error?.message ?? "Không thể tạo Feature.");
+      setFeatureForm({ code: "", slug: "", name: "", category: "", description: "", version: "1.0.0" });
+      setFeatureMessage("Đã tạo Feature ở trạng thái DRAFT.");
+      await loadCatalog();
+    } catch (reason) {
+      setFeatureMessage(reason instanceof Error ? reason.message : "Tạo Feature thất bại.");
+    } finally { setFeatureSaving(false); }
+  }
+
+  async function changeFeatureStatus(id: string, status: "PUBLISHED" | "ARCHIVED" | "DRAFT") {
+    const response = await fetch(`/api/admin/catalog/features/${id}/status`, {
+      method: "PATCH", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status })
+    });
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
+      setFeatureMessage(result.error?.message ?? "Không thể cập nhật trạng thái.");
+      return;
+    }
+    await loadCatalog();
+  }
+
+  async function changeFeaturePrice(id: string, currentPrice: number) {
+    const raw = window.prompt("Nhập giá mới (VND):", String(currentPrice));
+    if (raw === null) return;
+    const price = Number(raw);
+    if (!Number.isSafeInteger(price) || price < 0) { setFeatureMessage("Giá phải là số nguyên không âm."); return; }
+    const response = await fetch(`/api/admin/catalog/features/${id}/price`, {
+      method: "PATCH", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ price })
+    });
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
+      setFeatureMessage(result.error?.message ?? "Không thể cập nhật giá.");
+      return;
+    }
+    await loadCatalog();
   }
 
   async function logout() {
@@ -144,7 +202,26 @@ export default function App() {
         </>}
         {!loading && !error && section !== "overview" && <>
           <div className="table-toolbar"><div><strong>{section === "features" ? filteredFeatures.length : section === "bundles" ? filteredBundles.length : filteredThemes.length}</strong><span> bản ghi</span></div><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm theo tên, mã hoặc danh mục..." /></div>
-          {section === "features" && <div className="table-wrap"><table><thead><tr><th>Chức năng</th><th>Danh mục</th><th>Giá</th><th>Phụ thuộc</th><th>Phiên bản</th></tr></thead><tbody>{filteredFeatures.map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.code}</small></td><td>{item.category}</td><td>{money(item.price)}</td><td>{item.dependencies.length ? item.dependencies.map((dependency) => dependency.name).join(", ") : "—"}</td><td>{item.version}</td></tr>)}</tbody></table>{filteredFeatures.length === 0 && <p className="empty">Không tìm thấy chức năng phù hợp.</p>}</div>}
+          {section === "features" && <>
+            {(user.role === "SUPER_ADMIN" || user.role === "PRODUCT_MANAGER") && <form className="data-panel" onSubmit={createFeature}>
+              <h3>Tạo Feature mới</h3>
+              <div className="table-toolbar">
+                <input required maxLength={64} placeholder="Mã: PRODUCT_CATALOG" value={featureForm.code} onChange={(e) => setFeatureForm({ ...featureForm, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "_") })} />
+                <input required maxLength={96} placeholder="slug: product-catalog" value={featureForm.slug} onChange={(e) => setFeatureForm({ ...featureForm, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") })} />
+                <input required maxLength={120} placeholder="Tên Feature" value={featureForm.name} onChange={(e) => setFeatureForm({ ...featureForm, name: e.target.value })} />
+                <input required maxLength={64} placeholder="Danh mục" value={featureForm.category} onChange={(e) => setFeatureForm({ ...featureForm, category: e.target.value })} />
+                <input maxLength={32} placeholder="Phiên bản" value={featureForm.version} onChange={(e) => setFeatureForm({ ...featureForm, version: e.target.value })} />
+              </div>
+              <textarea maxLength={2000} placeholder="Mô tả Feature" value={featureForm.description} onChange={(e) => setFeatureForm({ ...featureForm, description: e.target.value })} />
+              <button className="auth-submit" type="submit" disabled={featureSaving}>{featureSaving ? "Đang lưu..." : "Tạo Feature (DRAFT)"}</button>
+              {featureMessage && <p className="auth-description" role="status">{featureMessage}</p>}
+            </form>}
+            <div className="table-wrap"><table><thead><tr><th>Chức năng</th><th>Danh mục</th><th>Giá</th><th>Phụ thuộc</th><th>Phiên bản</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{filteredFeatures.map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.code}</small></td><td>{item.category}</td><td>{money(item.price)}</td><td>{item.dependencies.length ? item.dependencies.map((dependency) => dependency.name).join(", ") : "—"}</td><td>{item.version}</td><td>{item.status}</td><td>
+              {(user.role === "SUPER_ADMIN" || user.role === "PRICING_MANAGER") && <button className="text-button" onClick={() => void changeFeaturePrice(item.id, item.price)}>Sửa giá</button>}
+              {user.role === "SUPER_ADMIN" && item.status !== "PUBLISHED" && <button className="text-button" onClick={() => void changeFeatureStatus(item.id, "PUBLISHED")}>Công bố</button>}
+              {user.role === "SUPER_ADMIN" && item.status !== "ARCHIVED" && <button className="text-button" onClick={() => void changeFeatureStatus(item.id, "ARCHIVED")}>Lưu trữ</button>}
+            </td></tr>)}</tbody></table>{filteredFeatures.length === 0 && <p className="empty">Không tìm thấy chức năng phù hợp.</p>}</div>
+          </>}
           {section === "bundles" && <div className="table-wrap"><table><thead><tr><th>Bundle</th><th>Giá</th><th>Chức năng bao gồm</th></tr></thead><tbody>{filteredBundles.map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.code}</small></td><td>{money(item.price)}</td><td>{item.features.map((feature) => feature.name).join(", ")}</td></tr>)}</tbody></table>{filteredBundles.length === 0 && <p className="empty">Không tìm thấy Bundle phù hợp.</p>}</div>}
           {section === "themes" && <div className="table-wrap"><table><thead><tr><th>Theme</th><th>Danh mục</th><th>Loại dự án</th><th>Giá</th><th>Phiên bản</th></tr></thead><tbody>{filteredThemes.map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.code}</small></td><td>{item.category}</td><td>{item.projectTypes.join(", ")}</td><td>{money(item.price)}</td><td>{item.version}</td></tr>)}</tbody></table>{filteredThemes.length === 0 && <p className="empty">Không tìm thấy Theme phù hợp.</p>}</div>}
         </>}
