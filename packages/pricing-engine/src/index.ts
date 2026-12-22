@@ -79,14 +79,16 @@ export function calculatePrice(
     }
   }
 
-  let best: State = { cost: retailTotal, bundleIds: [] };
+  let bestTotal = retailTotal;
+  let best: State = { cost: 0, bundleIds: [] };
   let bestMask = 0n;
   for (const [mask, state] of states) {
     let total = state.cost;
     for (let index = 0; index < requested.length; index += 1) {
       if ((mask & (1n << BigInt(index))) === 0n) total += retailPrices[index];
     }
-    if (total < best.cost) {
+    if (total < bestTotal) {
+      bestTotal = total;
       best = state;
       bestMask = mask;
     }
@@ -99,9 +101,7 @@ export function calculatePrice(
     selectedItems: requested,
     coveredItems,
     selectedBundles: best.bundleIds,
-    total: best.cost + requested.reduce((sum, id, index) =>
-      coveredItems.includes(id) ? sum : sum + retailPrices[index], 0),
-    savings: Math.max(0, retailTotal - (best.cost + requested.reduce((sum, id, index) =>
-      coveredItems.includes(id) ? sum : sum + retailPrices[index], 0)))
+    total: bestTotal,
+    savings: Math.max(0, retailTotal - bestTotal)
   };
 }
