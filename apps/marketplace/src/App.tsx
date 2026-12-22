@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { resolveDependencies } from "@sellcode/dependency-engine";
 import { calculatePrice } from "@sellcode/pricing-engine";
+import ThemePreview from "./ThemePreview";
 
 type ApiFeature = {
   id: string; code: string; name: string; description: string | null;
@@ -12,7 +13,7 @@ type ApiBundle = {
 };
 type ApiTheme = {
   id: string; code: string; name: string; description: string | null;
-  category: string; projectTypes: string[]; previewImage: string | null; price: number;
+  category: string; projectTypes: string[]; previewImage: string | null; manifest: unknown; price: number;
 };
 type CatalogResponse = { data: { features: ApiFeature[]; bundles: ApiBundle[]; themes: ApiTheme[] } };
 
@@ -206,6 +207,10 @@ export default function App() {
             ))}
           </div>
         )}
+        {selectedTheme && themes.find((theme) => theme.code === selectedTheme) && (() => {
+          const theme = themes.find((item) => item.code === selectedTheme)!;
+          return <ThemePreview name={theme.name} description={theme.description} projectTypes={theme.projectTypes} manifest={theme.manifest} />;
+        })()}
       </section>
 
       <section className="process" id="process">
