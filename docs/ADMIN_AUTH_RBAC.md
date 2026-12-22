@@ -52,6 +52,8 @@ All endpoints are mounted under `/api/admin/catalog` and require a valid Admin s
 
 Feature deletion is intentionally replaced by archival so existing Bundles and projects are not broken. A Feature is created as DRAFT and is not visible to Marketplace until a Super Admin publishes it. Pricing and content permissions are separate.
 
+Dependency Manager supports adding and removing mandatory dependency edges from the Feature table. The API checks the full current dependency graph inside a serializable transaction and rejects self-dependencies, missing Features, duplicate edges, and cycles. Each relationship is identified independently from the required Feature ID so the correct edge can be removed.
+
 ## Production hardening still required
 
 - Move login throttling to a shared Redis/database-backed limiter before running multiple API instances; the current limiter is process-local.
